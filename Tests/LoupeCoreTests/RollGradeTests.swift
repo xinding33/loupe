@@ -22,7 +22,7 @@ import Testing
 
   @Test func damageRolesDiscountTheirScalingStatAndSupportsDoNot() throws {
     #expect(
-      try role("arlecchino.atk-crit").profile.weights == [
+      try role("lyney.atk-crit").profile.weights == [
         .critRate: 100, .critDamage: 100, .atkPercent: 75, .energyRecharge: 25,
       ])
     #expect(
@@ -51,7 +51,7 @@ import Testing
   }
 
   @Test func theUsersRulesOfThumbGradeAsDescribed() throws {
-    let atkCrit = "arlecchino.atk-crit"
+    let atkCrit = "lyney.atk-crit"
     // Double crit with ATK% and HP at +4, from the user's report.
     let reported = try grade(
       plume(
@@ -97,7 +97,7 @@ import Testing
   }
 
   @Test(arguments: [
-    (Slot.plume, Stat.atk, "arlecchino.atk-crit"),
+    (Slot.plume, Stat.atk, "lyney.atk-crit"),
     (.flower, .hp, "kuki-shinobu.hyperbloom"),
     (.goblet, .hydroDamage, "furina.off-field-hp"),
     (.sands, .elementalMastery, "alhaitham.spread"),
@@ -179,16 +179,16 @@ import Testing
         Substat(.critRate, 11.67), Substat(.critDamage, 15.54), Substat(.hp, 597.5),
         Substat(.def, 23.15),
       ])
-    let summary = try grade(piece, "arlecchino.atk-crit")
+    let summary = try grade(piece, "lyney.atk-crit")
     let rarity = try DropRarity(
-      slot: .plume, main: .atk, profile: try role("arlecchino.atk-crit").profile)
+      slot: .plume, main: .atk, profile: try role("lyney.atk-crit").profile)
     let potential = try Potential.evaluate(
-      piece, profile: try role("arlecchino.atk-crit").profile, inventory: [], scope: .offPiece)
+      piece, profile: try role("lyney.atk-crit").profile, inventory: [], scope: .offPiece)
     #expect(
       summary.grade
         == RollGrade.tier(
           potential.expectedScore * 1000,
-          cutoffs: RollGrade.cutoffs(rarity, profile: try role("arlecchino.atk-crit").profile)))
+          cutoffs: RollGrade.cutoffs(rarity, profile: try role("lyney.atk-crit").profile)))
     // Five crit rolls, and half of the last upgrades land on a crit line.
     #expect(summary.grade == .s)
     #expect(summary.chanceOfAOrBetter == 1)

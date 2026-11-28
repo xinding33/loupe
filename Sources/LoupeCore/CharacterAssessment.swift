@@ -8,6 +8,8 @@ public struct CharacterMatch: Sendable, Identifiable {
   public let potential: Potential?
   public let potentialUnavailableReason: String?
   public let grades: CharacterGradeSummary?
+  /// The role's set option the piece fits, if any: a four-piece set or a 2pc + 2pc option.
+  public internal(set) var matchedSet: RoleSet? = nil
   /// A character can hold several roles, so the role identifies a match.
   public var id: String { roleID }
   public var characterID: String { role.characterID }
@@ -17,9 +19,14 @@ public struct CharacterMatch: Sendable, Identifiable {
   public var usefulStats: [Stat] { role.usefulStats }
   public var secondaryStats: [Stat] { role.secondaryStats }
   public var profile: Profile { role.profile }
-  /// An on-set role wears this set's pieces, so only those compete with it. An off-piece fills
-  /// the build's one off-set slot, which a piece of any set can fill.
-  public var scope: ComparisonScope { setFit == .offPiece ? .offPiece : .sameSet }
+  /// The build's name when its character has several builds; see `CharacterRole.buildName`.
+  public var buildName: String? { role.buildName }
+  /// An on-set role wears this set's pieces, so only those compete with it; a 2pc + 2pc option
+  /// wears any set granting either bonus. An off-piece fills the build's one off-set slot, which
+  /// a piece of any set can fill.
+  public var pool: ComparisonPool {
+    matchedSet?.pool ?? (setFit == .offPiece ? .allSets : .sameSet)
+  }
 
   /// How likely the build is to wear the piece, highest first. A 4+1 build's one off-set piece
   /// is usually the goblet, sometimes the sands or circlet, and rarely the flower or plume.
@@ -44,7 +51,7 @@ public enum CharacterAssessment {
   public static let coverageDescription = CharacterRoles.coverageDescription
 
   /// Potential users in stable identity order, not a cross-role strength ranking. Each role
-  /// compares with the saved pieces it would wear instead; see `CharacterMatch.scope`.
+  /// compares with the saved pieces it would wear instead; see `CharacterMatch.pool`.
   public static func evaluate(
     _ artifact: Artifact, inventory: [Artifact] = [], excluding: UUID? = nil,
     roles: [CharacterRole] = CharacterRoles.all, outcomes: RollOutcomes? = nil
@@ -53,31 +60,30 @@ public enum CharacterAssessment {
     // failure is reported per role below.
     let outcomes =
       outcomes.flatMap { $0.artifact == artifact ? $0 : nil } ?? (try? RollOutcomes(artifact))
-    // Characters sharing an archetype and a scope share a forecast, so compute each once.
+    // Characters sharing an archetype and a pool share a forecast, so compute each once.
     struct ForecastKey: Hashable {
       let weights: [Stat: Int]
-      let scope: ComparisonScope
+      let sets: Set<String>?
     }
     var forecasts: [ForecastKey: Result<Potential, Error>] = [:]
     // A four-star piece is only worth using for a character whose build lists its set.
     let fourStar = artifact.rarity == 4
     return roles.filter { role in
       role.mains[artifact.slot, default: []].contains(artifact.main)
-        && (!fourStar || role.sets.contains { Artifact.normalizeSet($0.name) == artifact.setKey })
+        && (!fourStar || role.sets.contains { $0.matches(artifact) })
     }
     .sorted { $0.characterID < $1.characterID }
     .compactMap { role in
       guard !Task.isCancelled else { return nil }
-      let set = role.sets.first { Artifact.normalizeSet($0.name) == artifact.setKey }
+      // The earliest option the piece fits decides, as the list is in order of preference.
+      let set = role.sets.first { $0.matches(artifact) }
       let fit = set?.fit ?? .offPiece
-      let scope: ComparisonScope = set == nil ? .offPiece : .sameSet
+      let pool = set?.pool ?? .allSets
       var conditions = role.conditions
       conditions.append(
         RoleCondition(
           .setActivation,
-          set.map {
-            "On-set candidate only. Requires \($0.requiredPieces) equipped pieces. \($0.condition)"
-          }
+          set.map { "On-set candidate only. \($0.choice.requirement) \($0.condition)" }
             ?? "Off-piece candidate: the other four slots must supply any required four-piece set. Loadout unknown."
         ))
       if artifact.main == .energyRecharge {
@@ -120,12 +126,12 @@ public enum CharacterAssessment {
         unavailable =
           "\(artifact.main.label) main is useful, but this profile has no eligible core substats to compare. Secondary stats alone are not graded."
       } else {
-        let key = ForecastKey(weights: role.profile.weights, scope: scope)
+        let key = ForecastKey(weights: role.profile.weights, sets: pool.setKeys(for: artifact))
         let forecast =
           forecasts[key]
           ?? Result {
             try Potential.evaluate(
-              artifact, profile: role.profile, inventory: inventory, scope: scope,
+              artifact, profile: role.profile, inventory: inventory, pool: pool,
               excluding: excluding, outcomes: outcomes)
           }
         forecasts[key] = forecast
@@ -145,7 +151,8 @@ public enum CharacterAssessment {
       }
       return CharacterMatch(
         role: role, setFit: fit, conditions: conditions, reasons: reasons,
-        potential: potential, potentialUnavailableReason: unavailable, grades: grades)
+        potential: potential, potentialUnavailableReason: unavailable, grades: grades,
+        matchedSet: set)
     }
   }
 }

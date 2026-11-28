@@ -28,9 +28,13 @@ enum UpgradeGuidance {
 
 extension CharacterMatch {
   var setDescription: String {
-    switch setFit {
-    case .preferred: "Preferred set candidate"
-    case .alternative: "Alternative set candidate"
+    let set =
+      matchedSet.flatMap { set in
+        if case .two = set.choice { set.name } else { nil }
+      } ?? "set"
+    return switch setFit {
+    case .preferred: "Preferred \(set) candidate"
+    case .alternative: "Alternative \(set) candidate"
     case .offPiece: "Off-piece candidate"
     }
   }
@@ -76,7 +80,7 @@ struct AssessmentSummary: View {
       if let result = model.displayedPotential {
         forecast(result)
         Divider().overlay(Theme.hairline)
-        AccountBlock(result: result, scope: model.displayedScope, finished: artifact.level == 20)
+        AccountBlock(result: result, pool: model.displayedPool, finished: artifact.level == 20)
       } else {
         if let reason = unavailableReason {
           Label(reason, systemImage: "info.circle").font(.callout).foregroundStyle(.secondary)
@@ -112,7 +116,7 @@ struct AssessmentSummary: View {
           HStack(spacing: 6) {
             Text(match.roleName).foregroundStyle(.secondary)
             Chip(
-              text: match.setFit.shortLabel,
+              text: match.setLabel,
               tint: match.setFit == .offPiece ? .secondary : Theme.accent)
           }
           .font(.callout)
@@ -224,7 +228,12 @@ struct CharacterAssessmentView: View {
       }
       .frame(width: 280)
       if let match = model.selectedMatch {
-        RoleDetail(match: match)
+        RoleDetail(
+          match: match, otherBuilds: shortlist.otherBuilds(of: match), artifact: artifact
+        ) { other in
+          model.selectedCharacterID = other.characterID
+          model.selectedRoleID = other.roleID
+        }
       }
     }
   }
@@ -265,10 +274,34 @@ struct CharacterAssessmentView: View {
 
 private struct RoleDetail: View {
   let match: CharacterMatch
+  /// The character's other builds that fit the piece, each a click away.
+  let otherBuilds: [CharacterMatch]
+  let artifact: Artifact
+  let select: (CharacterMatch) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       Text("\(match.characterName) · \(match.roleName)").font(.headline)
+      if !otherBuilds.isEmpty {
+        HStack(spacing: 6) {
+          Text("Other builds").font(.caption).foregroundStyle(.secondary)
+          ForEach(otherBuilds) { other in
+            Button {
+              select(other)
+            } label: {
+              HStack(spacing: 4) {
+                TierChip(tier: GradeHeadline(match: other, artifact: artifact).tier)
+                Text(other.roleName).font(.caption).lineLimit(1)
+              }
+              .padding(.horizontal, 6).padding(.vertical, 3)
+              .background(Theme.surfaceStrong, in: Capsule())
+              .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .help("Show \(match.characterName)'s \(other.roleName) build")
+          }
+        }
+      }
       FlowStats(title: "Scored core", stats: match.usefulStats, tint: Theme.accent)
       if !match.secondaryStats.isEmpty {
         FlowStats(title: "Utility, quarter weight", stats: match.secondaryStats, tint: .secondary)

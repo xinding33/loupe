@@ -32,17 +32,22 @@ public enum CharacterSetFit: String, Sendable {
 }
 
 public struct RoleSet: Sendable {
-  public let name: String
+  public let choice: SetChoice
   public let fit: CharacterSetFit
-  public let requiredPieces: Int
   public let condition: String
+  /// The set's name, or the two-piece bonuses: "2pc ATK% + 2pc ER".
+  public var name: String { choice.name }
+  public var requiredPieces: Int { choice.requiredPieces }
+  /// Saved pieces that compete with a piece fitting this option.
+  public var pool: ComparisonPool { choice.pool }
 
-  init(_ name: String, _ fit: CharacterSetFit, _ condition: String) {
-    self.name = name
+  init(_ choice: SetChoice, _ fit: CharacterSetFit, _ condition: String) {
+    self.choice = choice
     self.fit = fit
-    self.requiredPieces = 4
     self.condition = condition
   }
+
+  public func matches(_ artifact: Artifact) -> Bool { choice.matches(artifact) }
 }
 
 public struct CharacterRole: Sendable, Identifiable {
@@ -67,13 +72,19 @@ public struct CharacterRole: Sendable, Identifiable {
   public var archetype: ArchetypeID? {
     Archetype.all.first { Set($0.usefulStats) == Set(usefulStats) }?.id
   }
+  /// The role's name when its character has more than one build in the dataset, so a grade or
+  /// verdict can say which build it is for. Nil for everyone else.
+  public var buildName: String? {
+    CharacterRoles.multiBuildCharacters.contains(characterID) ? roleName : nil
+  }
 }
 
 public enum CharacterRoles {
-  public static let reviewedVersion = "reviewed-2026-10-26.1"
+  public static let reviewedVersion = "reviewed-2026-11-28.1"
   public static let datasetVersion = "\(reviewedVersion)+\(Roster.version)"
   public static let coverageDescription =
-    "Every character in the archetype table, including unowned ones and off-pieces. "
+    "Every character in the archetype table, with each of its current builds, including unowned "
+    + "ones and off-pieces. Builds can use four-piece sets or 2pc + 2pc mixes. "
     + "15 roles were reviewed one by one: Alhaitham, Bennett, Fischl, Furina, Itto, Kazuha, "
     + "Kokomi, Kuki Shinobu, Nahida, Neuvillette, Raiden Shogun, Sucrose, Xiangling, Xingqiu, "
     + "and Yelan. Other roles come from shared archetypes and are marked as such. "
@@ -86,28 +97,36 @@ public enum CharacterRoles {
     + "Itto plunge/DEF-goblet builds, Kuki Quicken/pure healing, or Kokomi off-field/Bloom roles. "
     + "Also excludes Neuvillette reaction-specific builds, Yelan/Xingqiu on-field or Bloom builds, "
     + "Fischl non-Aggravate/physical, Nahida on-field/Nilou Bloom, Alhaitham non-Spread, "
-    + "Raiden Burst carry/Overloaded, Kazuha carry/Thundering Fury, Sucrose Lunar-Charged, "
-    + "and Bennett damage/reaction-trigger variants. Mixed two-piece sets, four-star artifacts, "
-    + "unreviewed equipment and all other characters are outside coverage."
+    + "Raiden Overloaded, Kazuha carry/Thundering Fury, Sucrose Lunar-Charged, and Bennett "
+    + "reaction-trigger variants; Raiden's Burst DPS and Bennett's invested build are archetype "
+    + "builds, not reviewed. Four-star pieces outside a named four-piece set and unreviewed "
+    + "equipment are outside coverage."
 
   public static let reviewed: [CharacterRole] = (pilot + expanded).sorted {
     $0.characterID < $1.characterID
   }
 
-  /// Reviewed roles plus one role per character archetype. A reviewed role replaces the
-  /// archetype role it matches for the same character.
+  /// Reviewed roles plus one role per character build. A reviewed role replaces the character's
+  /// first build of the archetype it matches; the character's other builds are generated.
   public static let all: [CharacterRole] = {
-    let covered = Set(
-      reviewed.compactMap { role in role.archetype.map { "\(role.characterID).\($0)" } })
     let generated = Roster.characters.flatMap { character in
-      character.archetypes.filter { !covered.contains("\(character.id).\($0)") }.map {
-        character.role(Archetype.named($0))
+      var covered = Set(
+        reviewed.filter { $0.characterID == character.id }.compactMap(\.archetype))
+      return character.builds.filter { covered.remove($0.archetype) == nil }.map {
+        character.role($0)
       }
     }
     return (reviewed + generated).sorted {
       ($0.characterID, $0.isReviewed ? 0 : 1, $0.roleID)
         < ($1.characterID, $1.isReviewed ? 0 : 1, $1.roleID)
     }
+  }()
+
+  /// Characters with more than one role, whose grades and verdicts name the build.
+  static let multiBuildCharacters: Set<String> = {
+    var counts: [String: Int] = [:]
+    for role in all { counts[role.characterID, default: 0] += 1 }
+    return Set(counts.filter { $0.value > 1 }.keys)
   }()
 
   static let energy = RoleCondition(
@@ -201,6 +220,9 @@ public enum CharacterRoles {
         RoleSet(
           "Gilded Dreams", .alternative,
           "Requires reactions; the EM bonus depends on team elements."),
+        RoleSet(
+          .two(.em, .em), .alternative,
+          "Close to the four-piece sets for Hyperbloom damage, and easier to farm."),
         RoleSet(
           "Instructor", .alternative,
           "Four-star. For Quicken teams; Shinobu must trigger a reaction on-field. Flower of "

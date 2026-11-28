@@ -41,9 +41,74 @@ public struct Profile: Sendable, Identifiable {
   }
 }
 
+/// The manual profile's choice of saved pieces to compare with.
 public enum ComparisonScope: String, CaseIterable, Sendable {
   case offPiece = "All sets (off-piece)"
   case sameSet = "Same set"
+
+  public var pool: ComparisonPool { self == .offPiece ? .allSets : .sameSet }
+}
+
+/// The saved +20 pieces of a piece's slot and main stat that compete with it: what a role would
+/// wear instead, or what the manual profile's scope picks.
+public enum ComparisonPool: Hashable, Sendable {
+  /// Every set: an off-piece fills the build's one off-set slot, which any set can fill.
+  case allSets
+  /// The piece's own set: a four-piece build wears that set's pieces.
+  case sameSet
+  /// Any set granting either bonus: a 2pc + 2pc build can mix them.
+  case twoPiece(TwoPieceBonus, TwoPieceBonus)
+
+  /// Normalized names of the sets in the pool, or nil for every set.
+  public func setKeys(for artifact: Artifact) -> Set<String>? {
+    switch self {
+    case .allSets: nil
+    case .sameSet: [artifact.setKey]
+    case .twoPiece(let a, let b): a.setKeys.union(b.setKeys)
+    }
+  }
+
+  /// Whether a saved piece of the same slot and main stat is in the pool for `artifact`.
+  public func admits(_ piece: Artifact, for artifact: Artifact) -> Bool {
+    setKeys(for: artifact)?.contains(piece.setKey) ?? true
+  }
+
+  /// Whether every set in this pool is also in `other`'s.
+  public func isWithin(_ other: ComparisonPool, for artifact: Artifact) -> Bool {
+    guard let outer = other.setKeys(for: artifact) else { return true }
+    return setKeys(for: artifact)?.isSubset(of: outer) ?? false
+  }
+
+  /// "All sets", "Same set", or the two-piece bonuses' sets: "ATK% or ER sets".
+  public var label: String {
+    switch self {
+    case .allSets: "All sets"
+    case .sameSet: "Same set"
+    case .twoPiece(let a, let b) where a == b: "\(a.label) sets"
+    case .twoPiece(let a, let b): "\(a.label) or \(b.label) sets"
+    }
+  }
+
+  /// For diagnostics, matching `ComparisonScope`'s raw values where the pool is one of them.
+  public var identifier: String {
+    switch self {
+    case .allSets: ComparisonScope.offPiece.rawValue
+    case .sameSet: ComparisonScope.sameSet.rawValue
+    case .twoPiece(let a, let b): "2pc \(a.label) + 2pc \(b.label) sets"
+    }
+  }
+
+  /// The pool's pieces in running text: "HP% sands", "Gladiator's Finale ATK% sands", or
+  /// "ATK% sands from ATK% or Energy Recharge sets".
+  public func pieces(_ artifact: Artifact, plural: Bool = true) -> String {
+    let pieces = "\(artifact.main.label) \(plural ? artifact.slot.plural : artifact.slot.rawValue)"
+    switch self {
+    case .allSets: return pieces
+    case .sameSet: return "\(artifact.setName) \(pieces)"
+    case .twoPiece(let a, let b) where a == b: return "\(pieces) from \(a.name) sets"
+    case .twoPiece(let a, let b): return "\(pieces) from \(a.name) or \(b.name) sets"
+    }
+  }
 }
 
 public struct RankChance: Sendable, Identifiable {
@@ -70,6 +135,15 @@ public struct Potential: Sendable {
     _ artifact: Artifact, profile: Profile, inventory: [Artifact],
     scope: ComparisonScope, excluding: UUID? = nil, outcomes: RollOutcomes? = nil
   ) throws -> Potential {
+    try evaluate(
+      artifact, profile: profile, inventory: inventory, pool: scope.pool, excluding: excluding,
+      outcomes: outcomes)
+  }
+
+  public static func evaluate(
+    _ artifact: Artifact, profile: Profile, inventory: [Artifact],
+    pool comparison: ComparisonPool, excluding: UUID? = nil, outcomes: RollOutcomes? = nil
+  ) throws -> Potential {
     guard artifact.rule == .ordinary else {
       throw ArtifactError(
         "Guaranteed-roll and reshaped artifacts are outside the ordinary-roll model.")
@@ -85,7 +159,7 @@ public struct Potential: Sendable {
     let distribution = outcomes.scores(profile)
     let pool = inventory.filter {
       $0.id != (excluding ?? artifact.id) && $0.level == 20 && $0.slot == artifact.slot
-        && $0.main == artifact.main && (scope == .offPiece || $0.setKey == artifact.setKey)
+        && $0.main == artifact.main && comparison.admits($0, for: artifact)
     }.sorted {
       let a = profile.score($0.substats)
       let b = profile.score($1.substats)

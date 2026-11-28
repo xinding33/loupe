@@ -118,7 +118,7 @@ private final class Emissions {
       _ = model.characterShortlist
       _ = model.selectedMatch
       _ = model.displayedPotential
-      _ = model.displayedScope
+      _ = model.displayedPool
       _ = model.recommendation
     }
     return model.shortlistBuilds - before

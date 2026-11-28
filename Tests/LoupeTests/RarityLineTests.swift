@@ -93,7 +93,7 @@ private func grades(share: Double?, drops: Double?) -> CharacterGradeSummary {
   let verdict = VerdictEngine.evaluate(
     flower, matches: CharacterAssessment.evaluate(flower), inventory: [])
   let id = try #require(verdict.characterID)
-  let name = try #require(verdict.characterName)
+  let name = try #require(verdict.subject)
   #expect(VerdictBanner.text(verdict, lines: 1, displayedCharacterID: id) == verdict.reason)
   #expect(
     VerdictBanner.text(verdict, lines: 1, displayedCharacterID: "someone-else")

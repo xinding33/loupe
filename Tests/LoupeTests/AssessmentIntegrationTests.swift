@@ -32,13 +32,13 @@ private let assessmentFlower = """
   #expect(ids.contains("kuki-shinobu"))
   let roles = model.characterMatches.map(\.roleID)
   #expect(Set(roles).count == roles.count)
-  // The verdict's character leads by default: many roles grade it S, and Gilded Dreams is
-  // Alhaitham's preferred set.
+  // The verdict's character leads by default: many roles grade it S, and Gilded Dreams is the
+  // preferred set of Mitya's off-field EM build, whose S takes the most drops to replace.
   #expect(model.verdict?.kind == .keep)
   #expect(model.verdict?.grade == .s)
-  #expect(model.verdict?.characterID == "alhaitham")
+  #expect(model.verdict?.roleID == "mitya.em")
   #expect(model.selectedMatch?.characterID == model.verdict?.characterID)
-  #expect(model.characterShortlist.visibleMatches.first?.characterID == "alhaitham")
+  #expect(model.characterShortlist.visibleMatches.first?.characterID == "mitya")
   #expect(model.characterShortlist.visibleMatches.count <= 5)
   model.selectedCharacterID = "kuki-shinobu"
   #expect(model.selectedMatch?.characterID == "kuki-shinobu")
@@ -121,7 +121,7 @@ private let assessmentFlower = """
     CharacterAssessment.evaluate(artifact).first { $0.characterID == "kuki-shinobu" })
   let result = try #require(match.potential)
   let evidence = DiagnosticRecommendation.evaluated(
-    artifact, result: result, profile: match.profile, pool: [], scope: .offPiece,
+    artifact, result: result, profile: match.profile, pool: [], comparing: .allSets,
     excluded: nil, match: match)
   #expect(evidence.weights == ["eleMas": 100, "enerRech_": 25, "hp_": 25])
   #expect(evidence.metrics["currentScore"] == 5.25)
@@ -152,9 +152,9 @@ private let assessmentFlower = """
   let duplicate = try artifact.withID(UUID())
   let result = try Potential.evaluate(
     artifact, profile: Profile.presets[0], inventory: [duplicate], scope: .sameSet)
-  let label = AccountSummary.label(result, scope: .sameSet, finished: true)
+  let label = AccountSummary.label(result, pool: .sameSet, finished: true)
   #expect(label == "Beat saved best: No (same set, n=1)")
-  #expect(AccountSummary.label(result, scope: .offPiece, finished: false).contains("all sets, n=1"))
+  #expect(AccountSummary.label(result, pool: .allSets, finished: false).contains("all sets, n=1"))
 }
 
 /// Synthetic, private-data-free UI renders. Writes PNGs only when LOUPE_UI_PROOF is set.

@@ -30,11 +30,14 @@ public struct Archetype: Sendable, Identifiable {
   let circlet: [Stat]
   let conditions: [RoleCondition]
 
-  /// Healing Bonus circlets fit a support archetype only for characters who heal.
+  /// The archetype's own main stats for a character: its DMG Bonus goblet where the archetype
+  /// deals damage, and Healing Bonus circlets on a support archetype only for characters who heal.
   func mains(damage: Stat, heals: Bool) -> [Slot: [Stat]] {
     let healer = heals && [.hpSupport, .atkSupport, .defSupport].contains(id)
+    let goblets = (damageGoblet ? [damage] : []) + goblet
     return CharacterRoles.mains(
-      sands, (damageGoblet ? [damage] : []) + goblet, circlet + (healer ? [.healing] : []))
+      sands, goblets.enumerated().filter { goblets.firstIndex(of: $1) == $0 }.map(\.1),
+      circlet + (healer ? [.healing] : []))
   }
 
   public static let all: [Archetype] = [
@@ -57,7 +60,7 @@ public struct Archetype: Sendable, Identifiable {
       summary: "Damage dealers whose talents scale on Max HP.",
       usefulStats: [.hpPercent, .critRate, .critDamage], secondaryStats: [.energyRecharge],
       sands: [.hpPercent, .energyRecharge], goblet: [.hpPercent], damageGoblet: true,
-      circlet: [.critRate, .critDamage], conditions: [energy, crit]),
+      circlet: [.critRate, .critDamage, .hpPercent], conditions: [energy, crit]),
     Archetype(
       id: .hpEMCrit, name: "HP reaction damage",
       summary: "HP-scaling damage dealers that trigger Vaporize or Melt themselves.",
@@ -90,7 +93,7 @@ public struct Archetype: Sendable, Identifiable {
       summary: "Characters valued for Swirl, Bloom-family or other transformative reactions.",
       usefulStats: [.elementalMastery], secondaryStats: [.energyRecharge],
       sands: [.elementalMastery, .energyRecharge], goblet: [.elementalMastery], damageGoblet: false,
-      circlet: [.elementalMastery], conditions: [energy, transformative]),
+      circlet: [.elementalMastery, .critRate], conditions: [energy, transformative]),
     Archetype(
       id: .hpSupport, name: "HP healer / shield / buffer",
       summary: "Supports whose healing, shields or buffs scale on Max HP.",
@@ -133,38 +136,66 @@ public struct Archetype: Sendable, Identifiable {
     "Support value depends on who benefits from the buff, heal or shield; the team is unknown.")
 }
 
-/// One character's archetype assignment: the facts that change advice, not a full build.
+/// One build of a character: a distinct stat profile or set of main stats, not a distinct set.
+/// Sets that share stats are alternatives inside one build.
+public struct Build: Sendable {
+  public let archetype: ArchetypeID
+  /// The slug in the role ID, given only where two builds of a character share an archetype.
+  let slug: String?
+  /// The display name. Every build of a character with several has one.
+  public let name: String?
+  /// Complete main-stat lists that replace the archetype's for that slot, when given.
+  let sands: [Stat]?
+  let goblets: [Stat]?
+  let circlet: [Stat]?
+  /// Preferred first.
+  public let sets: [SetChoice]
+
+  init(
+    _ archetype: ArchetypeID, _ slug: String? = nil, _ name: String? = nil, sands: [Stat]? = nil,
+    goblets: [Stat]? = nil, circlet: [Stat]? = nil, sets: [SetChoice]
+  ) {
+    self.archetype = archetype
+    self.slug = slug
+    self.name = name
+    self.sands = sands
+    self.goblets = goblets
+    self.circlet = circlet
+    self.sets = sets
+  }
+}
+
+/// One character's builds: the facts that change advice, not a full build.
 public struct RosterCharacter: Sendable {
   public let id: String
   public let name: String
-  /// The goblet main this character uses for the archetype's DMG Bonus slot: its element,
-  /// Physical, or ATK% for carries of Snezhnaya's Stellar reactions.
+  /// The goblet main this character uses for an archetype's DMG Bonus slot, unless a build lists
+  /// its own goblets: its element, Physical, or ATK% for carries of Snezhnaya's Stellar reactions.
   public let damage: Stat
-  public let archetypes: [ArchetypeID]
-  /// Four-piece sets, preferred first.
-  public let sets: [String]
-  /// Whether the character heals, which makes Healing Bonus circlets fit its support roles.
+  public let builds: [Build]
+  /// Whether the character heals, which makes Healing Bonus circlets fit its support builds.
   public let heals: Bool
 
-  init(
-    _ id: String, _ name: String, _ damage: Stat, _ archetypes: [ArchetypeID], _ sets: [String],
-    heals: Bool = false
-  ) {
+  init(_ id: String, _ name: String, _ damage: Stat, _ builds: [Build], heals: Bool = false) {
     self.id = id
     self.name = name
     self.damage = damage
-    self.archetypes = archetypes
-    self.sets = sets
+    self.builds = builds
     self.heals = heals
   }
 
-  func role(_ archetype: Archetype) -> CharacterRole {
-    CharacterRole(
-      characterID: id, characterName: name, roleID: "\(id).\(archetype.id.rawValue)",
-      roleName: "\(archetype.name) (archetype)",
-      mains: archetype.mains(damage: damage, heals: heals),
+  func role(_ build: Build) -> CharacterRole {
+    let archetype = Archetype.named(build.archetype)
+    var mains = archetype.mains(damage: damage, heals: heals)
+    if let sands = build.sands { mains[.sands] = sands }
+    if let goblets = build.goblets { mains[.goblet] = goblets }
+    if let circlet = build.circlet { mains[.circlet] = circlet }
+    return CharacterRole(
+      characterID: id, characterName: name,
+      roleID: "\(id).\(build.slug ?? archetype.id.rawValue)",
+      roleName: build.name ?? "\(archetype.name) (archetype)", mains: mains,
       usefulStats: archetype.usefulStats, secondaryStats: archetype.secondaryStats,
-      sets: sets.enumerated().map { index, set in
+      sets: build.sets.enumerated().map { index, set in
         RoleSet(
           set, index == 0 ? .preferred : .alternative,
           "Set choice comes from the archetype table and was not reviewed for this character.")

@@ -4,11 +4,11 @@ import LoupeCore
 extension DiagnosticRecommendation {
   static func evaluated(
     _ artifact: Artifact, result: Potential, profile: Profile, pool: [Artifact],
-    scope: ComparisonScope, excluded: UUID?, match: CharacterMatch? = nil
+    comparing comparison: ComparisonPool, excluded: UUID?, match: CharacterMatch? = nil
   ) -> DiagnosticRecommendation {
     let comparisons = pool.filter {
       $0.id != (excluded ?? artifact.id) && $0.level == 20 && $0.slot == artifact.slot
-        && $0.main == artifact.main && (scope == .offPiece || $0.setKey == artifact.setKey)
+        && $0.main == artifact.main && comparison.admits($0, for: artifact)
     }
     var metrics = [
       "currentScore": result.currentScore, "p50Score": result.summary.p50Score,
@@ -27,7 +27,7 @@ extension DiagnosticRecommendation {
       scoringVersion: "ordinary-max-roll-quantiles-v1"
         + (match == nil ? "" : "/" + CharacterAssessment.calibrationVersion),
       dataVersion: match == nil ? "builtin-profiles-v1" : CharacterAssessment.datasetVersion,
-      profile: profile.id, scope: scope.rawValue,
+      profile: profile.id, scope: comparison.identifier,
       weights: Dictionary(
         uniqueKeysWithValues: profile.weights.map { ($0.key.rawValue, Double($0.value)) }),
       comparisonPieces: comparisons, excludedID: excluded, metrics: metrics,

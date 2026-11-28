@@ -218,7 +218,9 @@ as fodder.
 
 **Set and slot.** An on-set role compares only with saved pieces of this set,
 which its four-piece build would wear instead; its group is the on-set roles
-with the same profile. An off-piece role compares with every set. A 4+1
+with the same profile. A role whose 2pc + 2pc option the piece fits compares
+with saved pieces of every set granting either bonus. An off-piece role
+compares with every set. A 4+1
 build's one off-set piece is usually the goblet, sometimes the sands or
 circlet, and rarely the flower or plume, so `CharacterMatch.wearRank` orders
 preferred set, then alternative set or off-set goblet, then off-set sands or

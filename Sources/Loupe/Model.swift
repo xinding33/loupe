@@ -264,8 +264,8 @@ final class Model: ObservableObject {
   }
   var selectedMatch: CharacterMatch? { characterShortlist.selectedMatch }
   /// A character role compares with the saved pieces it would wear; a profile follows the picker.
-  var displayedScope: ComparisonScope {
-    assessmentMode == .characters ? selectedMatch?.scope ?? scope : scope
+  var displayedPool: ComparisonPool {
+    assessmentMode == .characters ? selectedMatch?.pool ?? scope.pool : scope.pool
   }
   var displayedPotential: Potential? {
     assessmentMode == .characters ? selectedMatch?.potential : potential
@@ -887,7 +887,7 @@ final class Model: ObservableObject {
       let excluded = linkedID ?? inventory.artifacts.first { $0.identity == current.identity }?.id
       diagnosticRecommendation = DiagnosticRecommendation.evaluated(
         current, result: result, profile: scoringProfile,
-        pool: inventory.artifacts, scope: displayedScope, excluded: excluded, match: match)
+        pool: inventory.artifacts, comparing: displayedPool, excluded: excluded, match: match)
     }
     recordDiagnosticDisplay()
   }

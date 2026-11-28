@@ -24,6 +24,10 @@ extension CharacterRoles {
           "Gilded Dreams", .preferred,
           "Requires reactions and a teammate supplying Deepwood's Dendro resistance reduction."),
         RoleSet(
+          .two(.em, .em), .alternative,
+          "Slightly behind Gilded Dreams with equal substats; needs a teammate supplying "
+            + "Deepwood's resistance reduction."),
+        RoleSet(
           "Deepwood Memories", .alternative,
           "Use when no teammate supplies its resistance reduction; requires Skill or Burst hits."),
       ],
@@ -150,11 +154,7 @@ extension CharacterRoles {
       sets: [
         RoleSet(
           "Marechaussee Hunter", .preferred,
-          "Requires HP changes for Crit Rate stacks; full-build Crit overcap is not checked."),
-        RoleSet(
-          "Heart of Depth", .alternative,
-          "Requires Skill use to buff the subsequent Charged Attacks; a placeholder for Marechaussee."
-        ),
+          "Requires HP changes for Crit Rate stacks; full-build Crit overcap is not checked.")
       ],
       conditions: [
         energy, crit,
@@ -209,6 +209,10 @@ extension CharacterRoles {
           "Deepwood Memories", .alternative,
           "Dendro-team support only, when another holder does not cover the needed resistance reduction."
         ),
+        RoleSet(
+          "Instructor", .alternative,
+          "Four-star. Dendro teams only, where Viridescent Venerer has nothing to Swirl; Sucrose "
+            + "must trigger a reaction on-field."),
       ],
       conditions: [
         favonius,
@@ -252,10 +256,7 @@ extension CharacterRoles {
       sets: [
         RoleSet(
           "Emblem of Severed Fate", .preferred,
-          "Requires Burst uptime; extra ER is not automatically better."),
-        RoleSet(
-          "Nymph's Dream", .alternative,
-          "Low-ER fallback only; stack activation and uptime depend on the rotation."),
+          "Requires Burst uptime; extra ER is not automatically better.")
       ],
       conditions: [
         energy, crit, favonius,

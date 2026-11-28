@@ -450,13 +450,14 @@ import Testing
     #expect(
       verdict(try finishedSands("Gambler")).reason == "Four-star Gambler is an early-game set")
     let goblet = try piece(
-      "Instructor", .goblet, .atkPercent, level: 16,
+      "Instructor", .goblet, .physicalDamage, level: 16,
       [
         Substat(.energyRecharge, 12.43), Substat(.hpPercent, 3.73), Substat(.def, 14.82),
         Substat(.critRate, 2.80),
       ])
     #expect(verdict(goblet).kind == .fodder)
-    #expect(verdict(goblet).reason == "Four-star; no Instructor user takes ATK% goblets")
+    #expect(
+      verdict(goblet).reason == "Four-star; no Instructor user takes Physical Dmg Bonus goblets")
   }
 
   @Test func fourStarSupportSetsAreListedForTheCharactersGuidesName() {
@@ -465,17 +466,16 @@ import Testing
         CharacterRoles.all.filter { $0.characterID == id }.flatMap { $0.sets.map(\.name) })
     }
     for id in [
-      "bennett", "kuki-shinobu", "nahida", "kirara", "baizhu", "traveler-dendro", "yaoyao",
-      "xilonen", "zhongli",
+      "bennett", "kuki-shinobu", "nahida", "xilonen", "zhongli", "citlali", "nilou", "aino",
+      "sucrose",
     ] {
       #expect(sets(id).contains("Instructor"), "\(id)")
     }
-    for id in ["bennett", "faruzan", "gorou", "yaoyao"] {
+    for id in ["bennett", "gorou"] {
       #expect(sets(id).contains("The Exile"), "\(id)")
     }
-    // Venerer is the set guides give Kazuha and Sucrose; Instructor is not listed.
+    // Venerer is the set guides give Kazuha; Instructor is not listed.
     #expect(!sets("kazuha").contains("Instructor"))
-    #expect(!sets("sucrose").contains("Instructor"))
     // Four-star sets are always alternatives.
     #expect(
       CharacterRoles.all.flatMap(\.sets).filter { ["Instructor", "The Exile"].contains($0.name) }

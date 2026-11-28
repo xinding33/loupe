@@ -1,333 +1,796 @@
-/// Every playable character's archetypes, goblet and four-piece sets, as listed in
-/// docs/archetypes.md. Reviewed characters keep their reviewed role for the archetype it matches.
+/// Every playable character's builds, as listed in docs/archetypes.md: each build's archetype,
+/// main stats where they differ from the archetype's, and sets. Reviewed characters keep their
+/// reviewed role for the build whose archetype it matches.
 public enum Roster {
-  public static let version = "archetypes-2026-10-26.1"
-  static let assignedOn = "2026-10-26"
+  public static let version = "archetypes-2026-11-28.2"
+  static let assignedOn = "2026-11-28"
 
   public static let characters: [RosterCharacter] = [
-    // Reviewed characters: their reviewed role covers the first archetype.
+    // Reviewed characters: each reviewed role covers the character's build of its archetype.
     RosterCharacter(
-      "alhaitham", "Alhaitham", .dendroDamage, [.emCrit], ["Gilded Dreams", "Deepwood Memories"]),
+      "alhaitham", "Alhaitham", .dendroDamage,
+      [Build(.emCrit, sets: ["Gilded Dreams", "Deepwood Memories"])]),
     RosterCharacter(
-      "bennett", "Bennett", .pyroDamage, [.hpSupport],
-      ["Noblesse Oblige", "Scroll of the Hero of Cinder City", "Instructor", "The Exile"]),
+      "bennett", "Bennett", .pyroDamage,
+      [
+        Build(
+          .hpSupport, nil, "Healing support",
+          sets: ["Noblesse Oblige", "Scroll of the Hero of Cinder City", "Instructor", "The Exile"]),
+        Build(.atkEMCrit, nil, "Invested support / DPS", sets: ["Noblesse Oblige"]),
+      ]),
     RosterCharacter(
-      "fischl", "Fischl", .electroDamage, [.atkEMCrit], ["Golden Troupe", "Gilded Dreams"]),
+      "fischl", "Fischl", .electroDamage,
+      [Build(.atkEMCrit, sets: ["Golden Troupe", "Gilded Dreams"])]),
     RosterCharacter(
-      "furina", "Furina", .hydroDamage, [.hpCrit], ["Golden Troupe", "Tenacity of the Millelith"]),
-    RosterCharacter("itto", "Arataki Itto", .geoDamage, [.defCrit], ["Husk of Opulent Dreams"]),
-    RosterCharacter("kazuha", "Kaedehara Kazuha", .anemoDamage, [.em], ["Viridescent Venerer"]),
+      "furina", "Furina", .hydroDamage,
+      [Build(.hpCrit, sets: ["Golden Troupe", "Tenacity of the Millelith"])]),
     RosterCharacter(
-      "kokomi", "Sangonomiya Kokomi", .hydroDamage, [.hpSupport],
-      ["Ocean-Hued Clam", "Tenacity of the Millelith"]),
+      "itto", "Arataki Itto", .geoDamage, [Build(.defCrit, sets: ["Husk of Opulent Dreams"])]),
     RosterCharacter(
-      "kuki-shinobu", "Kuki Shinobu", .electroDamage, [.em],
-      ["Flower of Paradise Lost", "Gilded Dreams", "Instructor"]),
+      "kazuha", "Kaedehara Kazuha", .anemoDamage, [Build(.em, sets: ["Viridescent Venerer"])]),
     RosterCharacter(
-      "nahida", "Nahida", .dendroDamage, [.emCrit],
-      ["Deepwood Memories", "Gilded Dreams", "Instructor"]),
+      "kokomi", "Sangonomiya Kokomi", .hydroDamage,
+      [Build(.hpSupport, sets: ["Ocean-Hued Clam", "Tenacity of the Millelith"])]),
     RosterCharacter(
-      "neuvillette", "Neuvillette", .hydroDamage, [.hpCrit],
-      ["Marechaussee Hunter", "Heart of Depth"]),
+      "kuki-shinobu", "Kuki Shinobu", .electroDamage,
+      [Build(.em, sets: ["Flower of Paradise Lost", "Gilded Dreams", "Instructor"])]),
     RosterCharacter(
-      "raiden-shogun", "Raiden Shogun", .electroDamage, [.em, .erCrit], ["Emblem of Severed Fate"]),
+      "nahida", "Nahida", .dendroDamage,
+      [Build(.emCrit, sets: ["Deepwood Memories", "Gilded Dreams", "Instructor"])]),
     RosterCharacter(
-      "sucrose", "Sucrose", .anemoDamage, [.em], ["Viridescent Venerer", "Deepwood Memories"]),
+      "neuvillette", "Neuvillette", .hydroDamage,
+      [Build(.hpCrit, sets: ["Marechaussee Hunter", "Heart of Depth"])]),
     RosterCharacter(
-      "xiangling", "Xiangling", .pyroDamage, [.atkEMCrit],
-      ["Emblem of Severed Fate", "Crimson Witch of Flames"]),
+      "raiden-shogun", "Raiden Shogun", .electroDamage,
+      [
+        Build(.em, nil, "Hyperbloom", sets: ["Flower of Paradise Lost", "Gilded Dreams"]),
+        Build(
+          .erCrit, nil, "Burst DPS",
+          sets: ["Emblem of Severed Fate", "Night of the Sky's Unveiling"]),
+      ]),
     RosterCharacter(
-      "xingqiu", "Xingqiu", .hydroDamage, [.atkCrit], ["Emblem of Severed Fate", "Noblesse Oblige"]),
+      "sucrose", "Sucrose", .anemoDamage,
+      [Build(.em, sets: ["Viridescent Venerer", "Deepwood Memories"])]),
     RosterCharacter(
-      "yelan", "Yelan", .hydroDamage, [.hpCrit], ["Emblem of Severed Fate", "Nymph's Dream"]),
+      "xiangling", "Xiangling", .pyroDamage,
+      [Build(.atkEMCrit, sets: ["Emblem of Severed Fate", "Crimson Witch of Flames"])]),
+    RosterCharacter(
+      "xingqiu", "Xingqiu", .hydroDamage,
+      [Build(.atkCrit, sets: ["Emblem of Severed Fate", "Noblesse Oblige"])]),
+    RosterCharacter(
+      "yelan", "Yelan", .hydroDamage,
+      [Build(.hpCrit, sets: ["Emblem of Severed Fate", "Nymph's Dream"])]),
 
     // Anemo
     RosterCharacter(
-      "chasca", "Chasca", .atkPercent, [.atkCrit], ["Obsidian Codex", "Marechaussee Hunter"]),
+      "chasca", "Chasca", .atkPercent,
+      [Build(.atkCrit, sets: ["Obsidian Codex", "Viridescent Venerer"])]),
     RosterCharacter(
-      "ifa", "Ifa", .anemoDamage, [.em, .atkCrit], ["Viridescent Venerer", "Obsidian Codex"]),
+      "ifa", "Ifa", .anemoDamage,
+      [
+        Build(
+          .em, nil, "Swirl driver / healer", circlet: [.elementalMastery, .critRate, .healing],
+          sets: ["Viridescent Venerer", "Scroll of the Hero of Cinder City"]),
+        Build(.atkCrit, nil, "Anemo DPS", sets: ["Obsidian Codex", "Viridescent Venerer"]),
+      ]),
     RosterCharacter(
-      "jahoda", "Jahoda", .anemoDamage, [.atkSupport],
-      ["Viridescent Venerer", "Silken Moon's Serenade"], heals: true),
+      "jahoda", "Jahoda", .anemoDamage,
+      [
+        Build(
+          .atkSupport,
+          sets: ["Viridescent Venerer", "Silken Moon's Serenade", "Tenacity of the Millelith"])
+      ], heals: true),
     RosterCharacter(
-      "lan-yan", "Lan Yan", .anemoDamage, [.atkSupport, .em],
-      ["Viridescent Venerer", "Scroll of the Hero of Cinder City"]),
+      "lan-yan", "Lan Yan", .anemoDamage,
+      [
+        Build(
+          .atkSupport, nil, "Shield support",
+          sets: ["Viridescent Venerer", "Scroll of the Hero of Cinder City"]),
+        Build(.em, nil, "On-field driver", sets: ["Viridescent Venerer"]),
+      ]),
     RosterCharacter(
-      "varka", "Varka", .atkPercent, [.atkCrit],
-      ["A Day Carved From Rising Winds", "Shimenawa's Reminiscence"]),
+      "varka", "Varka", .atkPercent,
+      [
+        Build(
+          .atkCrit, goblets: [.atkPercent, .pyroDamage, .cryoDamage],
+          sets: [
+            "A Day Carved From Rising Winds", "Shimenawa's Reminiscence",
+            "Desert Pavilion Chronicle",
+          ])
+      ]),
     RosterCharacter(
-      "yumemizuki-mizuki", "Yumemizuki Mizuki", .anemoDamage, [.em],
-      ["Viridescent Venerer", "Gilded Dreams"]),
+      "yumemizuki-mizuki", "Yumemizuki Mizuki", .anemoDamage,
+      [
+        Build(
+          .emCrit, sands: [.elementalMastery], goblets: [.elementalMastery],
+          sets: ["Gilded Dreams", "Scarlet Proof", .two(.em, .em), "Viridescent Venerer"])
+      ]),
     RosterCharacter(
-      "traveler-anemo", "Traveler (Anemo)", .anemoDamage, [.em], ["Viridescent Venerer"]),
+      "traveler-anemo", "Traveler (Anemo)", .anemoDamage,
+      [Build(.em, sets: ["Viridescent Venerer"])]),
     RosterCharacter(
-      "faruzan", "Faruzan", .anemoDamage, [.erSupport],
-      ["Tenacity of the Millelith", "Noblesse Oblige", "The Exile"]),
+      "faruzan", "Faruzan", .anemoDamage,
+      [
+        Build(
+          .erSupport, sets: ["Tenacity of the Millelith", "Viridescent Venerer", "Noblesse Oblige"])
+      ]),
     RosterCharacter(
-      "jean", "Jean", .anemoDamage, [.atkSupport], ["Viridescent Venerer", "Ocean-Hued Clam"],
-      heals: true),
-    RosterCharacter("lynette", "Lynette", .anemoDamage, [.atkCrit], ["Viridescent Venerer"]),
+      "jean", "Jean", .anemoDamage,
+      [
+        Build(
+          .atkSupport,
+          sets: ["Viridescent Venerer", "Noblesse Oblige", "Scroll of the Hero of Cinder City"])
+      ], heals: true),
     RosterCharacter(
-      "prune", "Prune", .anemoDamage, [.atkSupport], ["Viridescent Venerer", "Celestial Gift"]),
-    RosterCharacter("sayu", "Sayu", .anemoDamage, [.em], ["Viridescent Venerer"]),
+      "lynette", "Lynette", .anemoDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.anemoDamage, .atkPercent],
+          sets: ["Viridescent Venerer", "Emblem of Severed Fate"])
+      ]),
     RosterCharacter(
-      "shikanoin-heizou", "Shikanoin Heizou", .anemoDamage, [.atkCrit, .em], ["Viridescent Venerer"]
-    ),
-    RosterCharacter("venti", "Venti", .anemoDamage, [.em, .atkCrit], ["Viridescent Venerer"]),
+      "prune", "Prune", .anemoDamage,
+      [
+        Build(
+          .atkSupport,
+          sets: ["Viridescent Venerer", "Celestial Gift", "Scroll of the Hero of Cinder City"])
+      ]),
     RosterCharacter(
-      "vesna", "Vesna", .atkPercent, [.atkCrit], ["Scarlet Proof", "Viridescent Venerer"]),
+      "sayu", "Sayu", .anemoDamage,
+      [
+        Build(
+          .em, circlet: [.elementalMastery, .critRate, .healing], sets: ["Viridescent Venerer"])
+      ]),
     RosterCharacter(
-      "wanderer", "Wanderer", .anemoDamage, [.atkCrit],
-      ["Desert Pavilion Chronicle", "Shimenawa's Reminiscence"]),
+      "shikanoin-heizou", "Shikanoin Heizou", .anemoDamage,
+      [Build(.atkCrit, sets: ["Viridescent Venerer"])]),
     RosterCharacter(
-      "xianyun", "Xianyun", .anemoDamage, [.atkSupport],
-      ["Song of Days Past", "Viridescent Venerer"], heals: true),
+      "venti", "Venti", .anemoDamage,
+      [
+        Build(.em, nil, "Support", sets: ["Viridescent Venerer"]),
+        Build(
+          .atkCrit, nil, "On-field DPS", goblets: [.anemoDamage, .atkPercent],
+          sets: ["A Day Carved From Rising Winds", "Echoes of an Offering", "Viridescent Venerer"]),
+      ]),
     RosterCharacter(
-      "xiao", "Xiao", .anemoDamage, [.atkCrit],
-      ["Vermillion Hereafter", "Desert Pavilion Chronicle"]),
+      "vesna", "Vesna", .atkPercent, [Build(.atkCrit, sets: ["Scarlet Proof"])]),
+    RosterCharacter(
+      "wanderer", "Wanderer", .anemoDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.anemoDamage, .atkPercent],
+          sets: ["Desert Pavilion Chronicle", "Shimenawa's Reminiscence", "Marechaussee Hunter"])
+      ]),
+    RosterCharacter(
+      "xianyun", "Xianyun", .anemoDamage,
+      [
+        Build(
+          .atkSupport,
+          sets: ["Viridescent Venerer", "Song of Days Past", "Noblesse Oblige", .two(.atk, .atk)])
+      ], heals: true),
+    RosterCharacter(
+      "xiao", "Xiao", .anemoDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.anemoDamage, .atkPercent],
+          sets: ["Vermillion Hereafter", "Marechaussee Hunter"])
+      ]),
 
     // Cryo
     RosterCharacter(
-      "citlali", "Citlali", .cryoDamage, [.em],
-      ["Scroll of the Hero of Cinder City", "Tenacity of the Millelith"]),
+      "citlali", "Citlali", .cryoDamage,
+      [
+        Build(
+          .em,
+          sets: [
+            "Scroll of the Hero of Cinder City", "Tenacity of the Millelith", "Noblesse Oblige",
+            "Instructor",
+          ])
+      ]),
     RosterCharacter(
-      "escoffier", "Escoffier", .cryoDamage, [.atkCrit], ["Golden Troupe", "Blizzard Strayer"]),
+      "escoffier", "Escoffier", .cryoDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.cryoDamage, .atkPercent],
+          sets: [
+            "Golden Troupe", "Scroll of the Hero of Cinder City", "Tenacity of the Millelith",
+            "Noblesse Oblige",
+          ])
+      ]),
     RosterCharacter(
-      "lohen", "Lohen", .cryoDamage, [.atkCrit],
-      ["A Day Carved From Rising Winds", "Shimenawa's Reminiscence"]),
+      "lohen", "Lohen", .cryoDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.cryoDamage, .atkPercent],
+          sets: [
+            "A Day Carved From Rising Winds", "Shimenawa's Reminiscence", "Unfinished Reverie",
+            "Marechaussee Hunter",
+          ])
+      ]),
     RosterCharacter(
-      "skirk", "Skirk", .cryoDamage, [.atkCrit],
-      ["Finale of the Deep Galleries", "Marechaussee Hunter"]),
-    RosterCharacter("aloy", "Aloy", .cryoDamage, [.atkCrit], ["Blizzard Strayer"]),
+      "skirk", "Skirk", .cryoDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.cryoDamage, .atkPercent],
+          sets: ["Finale of the Deep Galleries", "Marechaussee Hunter"])
+      ]),
     RosterCharacter(
-      "charlotte", "Charlotte", .cryoDamage, [.atkSupport],
-      ["Song of Days Past", "Ocean-Hued Clam"], heals: true),
+      "traveler-cryo", "Traveler (Cryo)", .atkPercent,
+      [
+        Build(
+          .atkCrit,
+          sets: [
+            "Disenchantment in Deep Shadow", "Heart of the Furnace", "Tenacity of the Millelith",
+          ])
+      ]),
     RosterCharacter(
-      "chongyun", "Chongyun", .cryoDamage, [.atkCrit], ["Blizzard Strayer", "Noblesse Oblige"]),
+      "aloy", "Aloy", .cryoDamage, [Build(.atkCrit, sets: ["Noblesse Oblige", "Blizzard Strayer"])]),
     RosterCharacter(
-      "diona", "Diona", .cryoDamage, [.hpSupport],
-      ["Noblesse Oblige", "Tenacity of the Millelith"], heals: true),
-    RosterCharacter("eula", "Eula", .physicalDamage, [.atkCrit], ["Pale Flame"]),
+      "charlotte", "Charlotte", .cryoDamage,
+      [
+        Build(.atkSupport, sets: ["Noblesse Oblige", .two(.atk, .er), "Tenacity of the Millelith"])
+      ], heals: true),
     RosterCharacter(
-      "freminet", "Freminet", .physicalDamage, [.atkCrit], ["Pale Flame", "Blizzard Strayer"]),
+      "chongyun", "Chongyun", .cryoDamage,
+      [Build(.atkCrit, sets: ["Noblesse Oblige", "Blizzard Strayer"])]),
     RosterCharacter(
-      "ganyu", "Ganyu", .cryoDamage, [.atkCrit], ["Blizzard Strayer", "Wanderer's Troupe"]),
+      "diona", "Diona", .cryoDamage,
+      [
+        Build(
+          .hpSupport,
+          sets: [
+            "Noblesse Oblige", "Tenacity of the Millelith", "Scroll of the Hero of Cinder City",
+            "Heart of the Furnace",
+          ])
+      ], heals: true),
     RosterCharacter(
-      "kaeya", "Kaeya", .cryoDamage, [.atkCrit], ["Blizzard Strayer", "Emblem of Severed Fate"]),
+      "eula", "Eula", .physicalDamage,
+      [Build(.atkCrit, sets: ["Pale Flame", .two(.physical, .physical), .two(.atk, .physical)])]),
     RosterCharacter(
-      "kamisato-ayaka", "Kamisato Ayaka", .cryoDamage, [.atkCrit], ["Blizzard Strayer"]),
+      "freminet", "Freminet", .physicalDamage,
+      [
+        Build(
+          .atkCrit, "physical", "Physical", goblets: [.physicalDamage],
+          sets: ["Pale Flame", "Marechaussee Hunter", "Blizzard Strayer"]),
+        Build(
+          .atkCrit, "cryo", "Cryo", goblets: [.cryoDamage, .atkPercent],
+          sets: ["Blizzard Strayer", "Golden Troupe", "Marechaussee Hunter"]),
+      ]),
     RosterCharacter(
-      "layla", "Layla", .cryoDamage, [.hpSupport], ["Tenacity of the Millelith", "Noblesse Oblige"]),
+      "ganyu", "Ganyu", .cryoDamage,
+      [
+        Build(
+          .atkEMCrit, nil, "Melt",
+          sets: ["Wanderer's Troupe", "Unfinished Reverie", "Marechaussee Hunter"]),
+        Build(
+          .atkCrit, nil, "Freeze",
+          sets: ["Blizzard Strayer", "Marechaussee Hunter", "Noblesse Oblige"]),
+      ]),
     RosterCharacter(
-      "mika", "Mika", .cryoDamage, [.hpSupport], ["Noblesse Oblige", "Ocean-Hued Clam"], heals: true
-    ),
+      "kaeya", "Kaeya", .cryoDamage,
+      [
+        Build(
+          .atkCrit,
+          sets: [
+            "Blizzard Strayer", "Emblem of Severed Fate", "Noblesse Oblige",
+            "Scroll of the Hero of Cinder City",
+          ])
+      ]),
     RosterCharacter(
-      "odette", "Odette", .atkPercent, [.atkCrit],
-      ["Heart of the Furnace", "Disenchantment in Deep Shadow"]),
+      "kamisato-ayaka", "Kamisato Ayaka", .cryoDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.cryoDamage, .atkPercent],
+          sets: ["Blizzard Strayer", "Marechaussee Hunter"])
+      ]),
     RosterCharacter(
-      "qiqi", "Qiqi", .cryoDamage, [.atkSupport], ["Ocean-Hued Clam", "Noblesse Oblige"],
-      heals: true),
+      "layla", "Layla", .cryoDamage, [Build(.hpSupport, sets: ["Tenacity of the Millelith"])]),
     RosterCharacter(
-      "rosaria", "Rosaria", .cryoDamage, [.atkCrit], ["Noblesse Oblige", "Blizzard Strayer"]),
+      "mika", "Mika", .cryoDamage,
+      [Build(.hpSupport, sets: ["Noblesse Oblige", "Ocean-Hued Clam"])], heals: true),
     RosterCharacter(
-      "sandrone", "Sandrone", .atkPercent, [.atkEMCrit],
-      ["Disenchantment in Deep Shadow", "Gilded Dreams"]),
+      "odette", "Odette", .atkPercent,
+      [
+        Build(
+          .atkCrit,
+          sets: [
+            "Heart of the Furnace", "Disenchantment in Deep Shadow", "Tenacity of the Millelith",
+          ])
+      ]),
     RosterCharacter(
-      "shenhe", "Shenhe", .cryoDamage, [.atkSupport], ["Noblesse Oblige", "Blizzard Strayer"]),
+      "qiqi", "Qiqi", .cryoDamage,
+      [
+        Build(
+          .atkSupport,
+          sets: [
+            "Tenacity of the Millelith", "Scroll of the Hero of Cinder City",
+            "Heart of the Furnace", "Ocean-Hued Clam",
+          ])
+      ], heals: true),
     RosterCharacter(
-      "wriothesley", "Wriothesley", .cryoDamage, [.atkCrit],
-      ["Marechaussee Hunter", "Blizzard Strayer"]),
+      "rosaria", "Rosaria", .cryoDamage,
+      [
+        Build(
+          .atkCrit,
+          sets: [
+            "Noblesse Oblige", "Blizzard Strayer", "Emblem of Severed Fate",
+            "Scroll of the Hero of Cinder City",
+          ])
+      ]),
+    RosterCharacter(
+      "sandrone", "Sandrone", .atkPercent,
+      [
+        Build(
+          .atkEMCrit, sands: [.atkPercent], goblets: [.atkPercent],
+          sets: ["Disenchantment in Deep Shadow"])
+      ]),
+    RosterCharacter(
+      "shenhe", "Shenhe", .cryoDamage,
+      [
+        Build(
+          .atkSupport,
+          sets: ["Noblesse Oblige", .two(.atk, .atk), "Scroll of the Hero of Cinder City"])
+      ]),
+    RosterCharacter(
+      "wriothesley", "Wriothesley", .atkPercent,
+      [
+        Build(
+          .atkEMCrit, sands: [.atkPercent, .elementalMastery],
+          goblets: [.atkPercent, .elementalMastery],
+          sets: ["Disenchantment in Deep Shadow", "Marechaussee Hunter"])
+      ]),
 
     // Dendro
     RosterCharacter(
-      "kinich", "Kinich", .dendroDamage, [.atkCrit], ["Obsidian Codex", "Unfinished Reverie"]),
+      "kinich", "Kinich", .dendroDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.dendroDamage, .atkPercent],
+          sets: ["Obsidian Codex", "Unfinished Reverie"])
+      ]),
     RosterCharacter(
-      "lauma", "Lauma", .dendroDamage, [.em], ["Silken Moon's Serenade", "Deepwood Memories"]),
+      "lauma", "Lauma", .dendroDamage,
+      [Build(.em, sets: ["Silken Moon's Serenade", "Deepwood Memories"])]),
     RosterCharacter(
-      "nefer", "Nefer", .dendroDamage, [.emCrit], ["Night of the Sky's Unveiling", "Gilded Dreams"]),
+      "nefer", "Nefer", .dendroDamage,
+      [
+        Build(
+          .emCrit, sands: [.elementalMastery], goblets: [.elementalMastery],
+          sets: ["Night of the Sky's Unveiling"])
+      ]),
     RosterCharacter(
-      "traveler-dendro", "Traveler (Dendro)", .dendroDamage, [.atkEMCrit],
-      ["Deepwood Memories", "Instructor"]),
+      "traveler-dendro", "Traveler (Dendro)", .dendroDamage,
+      [Build(.atkEMCrit, sets: ["Deepwood Memories"])]),
     RosterCharacter(
-      "baizhu", "Baizhu", .dendroDamage, [.hpSupport],
-      ["Deepwood Memories", "Ocean-Hued Clam", "Instructor"], heals: true),
-    RosterCharacter("collei", "Collei", .dendroDamage, [.atkEMCrit], ["Deepwood Memories"]),
+      "baizhu", "Baizhu", .dendroDamage,
+      [
+        Build(
+          .hpSupport,
+          sets: [
+            "Deepwood Memories", "Scroll of the Hero of Cinder City", "Noblesse Oblige",
+            "Ocean-Hued Clam",
+          ])
+      ], heals: true),
     RosterCharacter(
-      "emilie", "Emilie", .dendroDamage, [.atkCrit], ["Unfinished Reverie", "Deepwood Memories"]),
+      "collei", "Collei", .dendroDamage,
+      [
+        Build(
+          .atkEMCrit,
+          sets: ["Deepwood Memories", "Scroll of the Hero of Cinder City", "Noblesse Oblige"])
+      ]),
     RosterCharacter(
-      "kaveh", "Kaveh", .dendroDamage, [.em], ["Flower of Paradise Lost", "Deepwood Memories"]),
+      "emilie", "Emilie", .dendroDamage,
+      [Build(.atkCrit, sets: ["Unfinished Reverie", "Deepwood Memories"])]),
     RosterCharacter(
-      "kirara", "Kirara", .dendroDamage, [.hpSupport],
-      ["Tenacity of the Millelith", "Deepwood Memories", "Instructor"]),
+      "kaveh", "Kaveh", .dendroDamage,
+      [
+        Build(
+          .em, circlet: [.elementalMastery, .critRate, .healing],
+          sets: ["Flower of Paradise Lost", "Deepwood Memories", "Gilded Dreams"])
+      ]),
     RosterCharacter(
-      "tighnari", "Tighnari", .dendroDamage, [.atkEMCrit], ["Wanderer's Troupe", "Gilded Dreams"]),
+      "kirara", "Kirara", .dendroDamage,
+      [Build(.hpSupport, sets: [.two(.hp, .hp), "Deepwood Memories", "Tenacity of the Millelith"])]),
     RosterCharacter(
-      "yaoyao", "Yaoyao", .dendroDamage, [.hpSupport],
-      ["Deepwood Memories", "Ocean-Hued Clam", "Instructor", "The Exile"], heals: true),
+      "tighnari", "Tighnari", .dendroDamage,
+      [Build(.atkEMCrit, sets: ["Wanderer's Troupe", "Gilded Dreams", "Deepwood Memories"])]),
+    RosterCharacter(
+      "yaoyao", "Yaoyao", .dendroDamage,
+      [Build(.hpSupport, sets: ["Deepwood Memories", "Tenacity of the Millelith"])], heals: true),
 
     // Electro
     RosterCharacter(
-      "flins", "Flins", .atkPercent, [.atkEMCrit],
-      ["Night of the Sky's Unveiling", "Marechaussee Hunter"]),
+      "flins", "Flins", .atkPercent,
+      [
+        Build(
+          .atkEMCrit, sands: [.atkPercent, .elementalMastery],
+          goblets: [.atkPercent, .elementalMastery],
+          sets: ["Night of the Sky's Unveiling", "Marechaussee Hunter"])
+      ]),
     RosterCharacter(
-      "iansan", "Iansan", .electroDamage, [.atkSupport],
-      ["Scroll of the Hero of Cinder City", "Noblesse Oblige"], heals: true),
+      "iansan", "Iansan", .electroDamage,
+      [Build(.atkSupport, sets: ["Scroll of the Hero of Cinder City", "Noblesse Oblige"])],
+      heals: true),
     RosterCharacter(
-      "ineffa", "Ineffa", .atkPercent, [.atkEMCrit],
-      ["Aubade of Morningstar and Moon", "Silken Moon's Serenade"]),
+      "ineffa", "Ineffa", .atkPercent,
+      [
+        Build(
+          .atkEMCrit, goblets: [.atkPercent, .elementalMastery],
+          sets: [
+            "Aubade of Morningstar and Moon", "Silken Moon's Serenade",
+            "Night of the Sky's Unveiling",
+          ])
+      ]),
     RosterCharacter(
-      "ororon", "Ororon", .electroDamage, [.atkCrit],
-      ["Scroll of the Hero of Cinder City", "Noblesse Oblige"]),
+      "ororon", "Ororon", .electroDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.electroDamage, .atkPercent],
+          sets: ["Scroll of the Hero of Cinder City", "Noblesse Oblige"])
+      ]),
     RosterCharacter(
-      "varesa", "Varesa", .electroDamage, [.atkCrit], ["Long Night's Oath", "Obsidian Codex"]),
+      "varesa", "Varesa", .electroDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.electroDamage, .atkPercent],
+          sets: ["Long Night's Oath", "Obsidian Codex"])
+      ]),
     RosterCharacter(
-      "traveler-electro", "Traveler (Electro)", .electroDamage, [.erSupport],
-      ["Emblem of Severed Fate", "Noblesse Oblige"]),
+      "traveler-electro", "Traveler (Electro)", .electroDamage,
+      [Build(.erSupport, sets: ["Emblem of Severed Fate", "Noblesse Oblige"])]),
     RosterCharacter(
-      "alyosha", "Alyosha", .electroDamage, [.atkSupport],
-      ["Heart of the Furnace", "Noblesse Oblige"], heals: true),
-    RosterCharacter("beidou", "Beidou", .electroDamage, [.atkCrit], ["Emblem of Severed Fate"]),
+      "alyosha", "Alyosha", .electroDamage,
+      [Build(.atkSupport, sets: ["Noblesse Oblige", "Heart of the Furnace"])], heals: true),
     RosterCharacter(
-      "clorinde", "Clorinde", .electroDamage, [.atkCrit],
-      ["Fragment of Harmonic Whimsy", "Gladiator's Finale"]),
+      "beidou", "Beidou", .electroDamage,
+      [
+        Build(
+          .atkCrit, sets: ["Emblem of Severed Fate", "Noblesse Oblige", "Heart of the Furnace"])
+      ]),
     RosterCharacter(
-      "cyno", "Cyno", .electroDamage, [.atkEMCrit], ["Thundering Fury", "Gilded Dreams"]),
+      "clorinde", "Clorinde", .electroDamage,
+      [Build(.atkCrit, sets: ["Fragment of Harmonic Whimsy", "Echoes of an Offering"])]),
     RosterCharacter(
-      "dori", "Dori", .electroDamage, [.hpSupport],
-      ["Noblesse Oblige", "Tenacity of the Millelith"], heals: true),
+      "cyno", "Cyno", .electroDamage,
+      [
+        Build(
+          .atkEMCrit, goblets: [.atkPercent, .elementalMastery],
+          sets: ["Disenchantment in Deep Shadow"])
+      ]),
     RosterCharacter(
-      "keqing", "Keqing", .electroDamage, [.atkEMCrit], ["Thundering Fury", "Gilded Dreams"]),
+      "dori", "Dori", .electroDamage,
+      [Build(.hpSupport, sets: ["Noblesse Oblige", "Tenacity of the Millelith"])], heals: true),
     RosterCharacter(
-      "kujou-sara", "Kujou Sara", .electroDamage, [.erSupport],
-      ["Noblesse Oblige", "Emblem of Severed Fate"]),
+      "keqing", "Keqing", .electroDamage,
+      [
+        Build(
+          .atkEMCrit, nil, "Aggravate",
+          sets: ["Thundering Fury", "Gilded Dreams", "Thundersoother", .two(.atk, .electro)]),
+        Build(
+          .atkCrit, nil, "Lunar-Charged / Overload",
+          sets: [
+            "Thundersoother", "Night of the Sky's Unveiling", "Marechaussee Hunter",
+            .two(.atk, .electro),
+          ]),
+      ]),
     RosterCharacter(
-      "lisa", "Lisa", .electroDamage, [.atkEMCrit], ["Gilded Dreams", "Thundering Fury"]),
+      "kujou-sara", "Kujou Sara", .electroDamage,
+      [Build(.erSupport, sets: ["Emblem of Severed Fate", "Noblesse Oblige"])]),
     RosterCharacter(
-      "razor", "Razor", .physicalDamage, [.atkCrit], ["Pale Flame", "Gladiator's Finale"]),
+      "lisa", "Lisa", .electroDamage,
+      [
+        Build(
+          .atkEMCrit, nil, "On-field DPS",
+          sets: ["Thundering Fury", "Thundersoother", "Marechaussee Hunter"]),
+        Build(
+          .atkCrit, nil, "Off-field support",
+          sets: ["Emblem of Severed Fate", "Noblesse Oblige", "Scroll of the Hero of Cinder City"]),
+      ]),
     RosterCharacter(
-      "sethos", "Sethos", .electroDamage, [.emCrit], ["Wanderer's Troupe", "Gilded Dreams"]),
+      "mitya", "Mitya", .electroDamage,
+      [
+        Build(
+          .emCrit, nil, "On-field", sands: [.elementalMastery], goblets: [.elementalMastery],
+          sets: [.two(.em, .em), "Disenchantment in Deep Shadow"]),
+        Build(
+          .em, nil, "Off-field", circlet: [.elementalMastery],
+          sets: ["Gilded Dreams", "Heart of the Furnace", .two(.em, .em)]),
+      ]),
     RosterCharacter(
-      "yae-miko", "Yae Miko", .electroDamage, [.atkEMCrit], ["Golden Troupe", "Gilded Dreams"]),
+      "razor", "Razor", .physicalDamage,
+      [
+        Build(
+          .atkCrit, nil, "Physical", goblets: [.physicalDamage, .atkPercent],
+          sets: ["Pale Flame", "Gladiator's Finale"]),
+        Build(
+          .atkEMCrit, nil, "Aggravate", goblets: [.electroDamage, .atkPercent],
+          sets: ["Thundering Fury"]),
+      ]),
+    RosterCharacter(
+      "sethos", "Sethos", .electroDamage,
+      [
+        Build(
+          .emCrit, sands: [.elementalMastery, .energyRecharge], goblets: [.electroDamage],
+          sets: ["Wanderer's Troupe", "Gilded Dreams"])
+      ]),
+    RosterCharacter(
+      "valeriy", "Valeriy", .electroDamage,
+      [
+        Build(
+          .atkSupport,
+          sets: [
+            "Noblesse Oblige", .two(.atk, .atk), "A Day Carved From Rising Winds", "Instructor",
+          ])
+      ]),
+    RosterCharacter(
+      "yae-miko", "Yae Miko", .atkPercent,
+      [
+        Build(
+          .atkEMCrit, "stellar-conduct", "Stellar-Conduct",
+          sands: [.atkPercent, .elementalMastery], goblets: [.atkPercent, .elementalMastery],
+          sets: ["Disenchantment in Deep Shadow", "Heart of the Furnace"]),
+        Build(
+          .atkEMCrit, "aggravate", "Aggravate / Lunar-Charged",
+          goblets: [.electroDamage, .elementalMastery],
+          sets: ["Golden Troupe", "Gilded Dreams", "Night of the Sky's Unveiling"]),
+      ]),
 
     // Geo
     RosterCharacter(
-      "illuga", "Illuga", .geoDamage, [.em], ["Silken Moon's Serenade", "Noblesse Oblige"]),
+      "illuga", "Illuga", .geoDamage,
+      [
+        Build(
+          .em,
+          sets: ["Silken Moon's Serenade", "Scroll of the Hero of Cinder City", "Noblesse Oblige"])
+      ]),
     RosterCharacter(
-      "kachina", "Kachina", .geoDamage, [.defCrit],
-      ["Scroll of the Hero of Cinder City", "Archaic Petra"]),
+      "kachina", "Kachina", .geoDamage,
+      [Build(.defCrit, sets: ["Scroll of the Hero of Cinder City"])]),
     RosterCharacter(
-      "linnea", "Linnea", .defPercent, [.defCrit],
-      ["Husk of Opulent Dreams", "Aubade of Morningstar and Moon"]),
+      "linnea", "Linnea", .defPercent,
+      [
+        Build(
+          .defCrit, circlet: [.critRate, .critDamage, .defPercent],
+          sets: [
+            "Aubade of Morningstar and Moon", "Husk of Opulent Dreams", "Silken Moon's Serenade",
+          ])
+      ]),
     RosterCharacter(
-      "xilonen", "Xilonen", .geoDamage, [.defSupport],
-      ["Scroll of the Hero of Cinder City", "Archaic Petra", "Instructor"], heals: true),
+      "xilonen", "Xilonen", .geoDamage,
+      [
+        Build(
+          .defSupport, sets: ["Scroll of the Hero of Cinder City", "Archaic Petra", "Instructor"])
+      ], heals: true),
     RosterCharacter(
-      "zibai", "Zibai", .defPercent, [.defCrit],
-      ["Night of the Sky's Unveiling", "Husk of Opulent Dreams"]),
+      "zibai", "Zibai", .defPercent,
+      [Build(.defCrit, sets: ["Night of the Sky's Unveiling", "Husk of Opulent Dreams"])]),
     RosterCharacter(
-      "traveler-geo", "Traveler (Geo)", .geoDamage, [.atkCrit],
-      ["Nighttime Whispers in the Echoing Woods"]),
+      "traveler-geo", "Traveler (Geo)", .geoDamage,
+      [Build(.atkCrit, sets: ["Nighttime Whispers in the Echoing Woods"])]),
     RosterCharacter(
-      "albedo", "Albedo", .geoDamage, [.defCrit], ["Golden Troupe", "Husk of Opulent Dreams"]),
+      "albedo", "Albedo", .geoDamage,
+      [
+        Build(
+          .defCrit, goblets: [.geoDamage, .defPercent],
+          sets: ["Husk of Opulent Dreams", "Golden Troupe"])
+      ]),
     RosterCharacter(
-      "chiori", "Chiori", .geoDamage, [.defCrit], ["Golden Troupe", "Husk of Opulent Dreams"]),
+      "chiori", "Chiori", .geoDamage,
+      [
+        Build(
+          .defCrit, goblets: [.geoDamage, .defPercent],
+          sets: ["Golden Troupe", "Husk of Opulent Dreams", "Night of the Sky's Unveiling"])
+      ]),
     RosterCharacter(
-      "gorou", "Gorou", .geoDamage, [.defSupport],
-      ["Noblesse Oblige", "Husk of Opulent Dreams", "The Exile"]),
+      "gorou", "Gorou", .geoDamage,
+      [
+        Build(
+          .erSupport, goblets: [.defPercent, .geoDamage], circlet: [.critRate],
+          sets: ["Scroll of the Hero of Cinder City", "Instructor", "Noblesse Oblige", "The Exile"])
+      ]),
     RosterCharacter(
-      "navia", "Navia", .geoDamage, [.atkCrit],
-      ["Nighttime Whispers in the Echoing Woods", "Gladiator's Finale"]),
+      "navia", "Navia", .geoDamage,
+      [
+        Build(
+          .atkCrit,
+          sets: ["Nighttime Whispers in the Echoing Woods", "Golden Troupe", "Marechaussee Hunter"])
+      ]),
     RosterCharacter(
-      "ningguang", "Ningguang", .geoDamage, [.atkCrit],
-      ["Nighttime Whispers in the Echoing Woods", "Archaic Petra"]),
-    RosterCharacter("noelle", "Noelle", .geoDamage, [.defCrit], ["Husk of Opulent Dreams"]),
+      "ningguang", "Ningguang", .geoDamage,
+      [
+        Build(
+          .atkCrit,
+          sets: [
+            "Nighttime Whispers in the Echoing Woods", .two(.atk, .geo), "Marechaussee Hunter",
+            "Archaic Petra",
+          ])
+      ]),
     RosterCharacter(
-      "yun-jin", "Yun Jin", .geoDamage, [.defSupport],
-      ["Husk of Opulent Dreams", "Noblesse Oblige"]),
+      "noelle", "Noelle", .geoDamage,
+      [
+        Build(
+          .defCrit, goblets: [.geoDamage, .defPercent],
+          sets: ["Husk of Opulent Dreams", "Night of the Sky's Unveiling", "Marechaussee Hunter"])
+      ]),
     RosterCharacter(
-      "zhongli", "Zhongli", .geoDamage, [.hpSupport],
-      ["Tenacity of the Millelith", "Archaic Petra", "Instructor"]),
+      "yun-jin", "Yun Jin", .geoDamage,
+      [
+        Build(
+          .defSupport,
+          sets: [
+            "Husk of Opulent Dreams", .two(.def, .er), "Noblesse Oblige",
+            "Scroll of the Hero of Cinder City",
+          ])
+      ]),
+    RosterCharacter(
+      "zhongli", "Zhongli", .geoDamage,
+      [Build(.hpSupport, sets: [.two(.hp, .hp), "Tenacity of the Millelith", "Instructor"])]),
 
     // Hydro
     RosterCharacter(
-      "aino", "Aino", .hydroDamage, [.em], ["Silken Moon's Serenade", "Noblesse Oblige"]),
+      "aino", "Aino", .hydroDamage,
+      [
+        Build(
+          .erSupport, goblets: [.elementalMastery, .hydroDamage],
+          circlet: [.critRate, .elementalMastery],
+          sets: ["Silken Moon's Serenade", "Instructor", "Noblesse Oblige"])
+      ]),
     RosterCharacter(
-      "columbina", "Columbina", .hydroDamage, [.hpCrit],
-      ["Silken Moon's Serenade", "Aubade of Morningstar and Moon"]),
+      "columbina", "Columbina", .hydroDamage,
+      [
+        Build(
+          .hpCrit, goblets: [.hpPercent, .hydroDamage],
+          sets: [
+            "Silken Moon's Serenade", "Aubade of Morningstar and Moon",
+            "Night of the Sky's Unveiling",
+          ])
+      ]),
     RosterCharacter(
-      "dahlia", "Dahlia", .hydroDamage, [.hpSupport],
-      ["Noblesse Oblige", "Scroll of the Hero of Cinder City"]),
+      "dahlia", "Dahlia", .hydroDamage,
+      [Build(.hpSupport, sets: ["Noblesse Oblige", "Scroll of the Hero of Cinder City"])]),
     RosterCharacter(
-      "mualani", "Mualani", .hydroDamage, [.hpEMCrit], ["Obsidian Codex", "Heart of Depth"]),
+      "mualani", "Mualani", .hydroDamage,
+      [
+        Build(
+          .hpEMCrit, goblets: [.hydroDamage, .hpPercent],
+          circlet: [.critRate, .critDamage, .hpPercent], sets: ["Obsidian Codex"])
+      ]),
     RosterCharacter(
-      "traveler-hydro", "Traveler (Hydro)", .hydroDamage, [.hpCrit], ["Heart of Depth"]),
+      "traveler-hydro", "Traveler (Hydro)", .hydroDamage,
+      [Build(.atkCrit, sets: ["Marechaussee Hunter", "Golden Troupe", "Nymph's Dream"])]),
     RosterCharacter(
-      "barbara", "Barbara", .hydroDamage, [.hpSupport], ["Ocean-Hued Clam", "Maiden Beloved"],
+      "barbara", "Barbara", .hydroDamage,
+      [Build(.hpSupport, sets: ["Maiden Beloved", "Ocean-Hued Clam"])], heals: true),
+    RosterCharacter(
+      "candace", "Candace", .hydroDamage,
+      [
+        Build(
+          .hpSupport,
+          sets: ["Scroll of the Hero of Cinder City", "Noblesse Oblige", "Silken Moon's Serenade"])
+      ]),
+    RosterCharacter(
+      "kamisato-ayato", "Kamisato Ayato", .hydroDamage,
+      [
+        Build(
+          .atkCrit,
+          sets: ["Heart of Depth", "Echoes of an Offering", "Gladiator's Finale", "Nymph's Dream"])
+      ]),
+    RosterCharacter(
+      "mona", "Mona", .hydroDamage,
+      [Build(.erSupport, sets: ["Celestial Gift", "Noblesse Oblige", "Tenacity of the Millelith"])]),
+    RosterCharacter(
+      "nilou", "Nilou", .hydroDamage,
+      [Build(.hpSupport, sets: [.two(.hp, .hp), "Silken Moon's Serenade", "Instructor"])]),
+    RosterCharacter(
+      "sigewinne", "Sigewinne", .hydroDamage,
+      [Build(.hpSupport, sets: ["Song of Days Past", "Ocean-Hued Clam", .two(.hp, .hp)])],
       heals: true),
     RosterCharacter(
-      "candace", "Candace", .hydroDamage, [.hpSupport],
-      ["Noblesse Oblige", "Tenacity of the Millelith"]),
+      "tartaglia", "Tartaglia", .hydroDamage,
+      [Build(.atkCrit, sets: ["Nymph's Dream", "Heart of Depth", .two(.atk, .hydro)])]),
     RosterCharacter(
-      "kamisato-ayato", "Kamisato Ayato", .hydroDamage, [.atkCrit],
-      ["Echoes of an Offering", "Heart of Depth"]),
-    RosterCharacter(
-      "mona", "Mona", .hydroDamage, [.erCrit], ["Emblem of Severed Fate", "Noblesse Oblige"]),
-    RosterCharacter(
-      "nilou", "Nilou", .hydroDamage, [.hpSupport],
-      ["Tenacity of the Millelith", "Vourukasha's Glow"]),
-    RosterCharacter(
-      "sigewinne", "Sigewinne", .hydroDamage, [.hpSupport],
-      ["Song of Days Past", "Ocean-Hued Clam"], heals: true),
-    RosterCharacter(
-      "tartaglia", "Tartaglia", .hydroDamage, [.atkCrit], ["Nymph's Dream", "Heart of Depth"]),
-    RosterCharacter(
-      "vodyanitsa", "Vodyanitsa", .hydroDamage, [.hpSupport],
-      ["Tenacity of the Millelith", "Scroll of the Hero of Cinder City"], heals: true),
+      "vodyanitsa", "Vodyanitsa", .hydroDamage,
+      [
+        Build(
+          .hpSupport,
+          sets: ["Tenacity of the Millelith", .two(.hp, .hp), "Scroll of the Hero of Cinder City"])
+      ], heals: true),
 
     // Pyro
     RosterCharacter(
-      "durin", "Durin", .pyroDamage, [.atkCrit],
-      ["A Day Carved From Rising Winds", "Gilded Dreams"]),
+      "durin", "Durin", .pyroDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.pyroDamage, .atkPercent],
+          sets: [
+            "A Day Carved From Rising Winds", "Celestial Gift", "Noblesse Oblige",
+            "Emblem of Severed Fate",
+          ])
+      ]),
     RosterCharacter(
-      "mavuika", "Mavuika", .pyroDamage, [.atkEMCrit],
-      ["Obsidian Codex", "Scroll of the Hero of Cinder City"]),
+      "mavuika", "Mavuika", .pyroDamage,
+      [Build(.atkEMCrit, sets: ["Obsidian Codex", "Scroll of the Hero of Cinder City"])]),
     RosterCharacter(
-      "traveler-pyro", "Traveler (Pyro)", .pyroDamage, [.atkCrit],
-      ["Scroll of the Hero of Cinder City"]),
-    RosterCharacter("amber", "Amber", .pyroDamage, [.atkEMCrit], ["Crimson Witch of Flames"]),
+      "traveler-pyro", "Traveler (Pyro)", .pyroDamage,
+      [
+        Build(
+          .atkCrit,
+          sets: [
+            "Scroll of the Hero of Cinder City", "Tenacity of the Millelith", "Noblesse Oblige",
+          ])
+      ]),
     RosterCharacter(
-      "arlecchino", "Arlecchino", .pyroDamage, [.atkCrit],
-      ["Fragment of Harmonic Whimsy", "Gladiator's Finale"]),
+      "amber", "Amber", .pyroDamage,
+      [
+        Build(
+          .atkEMCrit,
+          sets: ["Wanderer's Troupe", "Shimenawa's Reminiscence", "Crimson Witch of Flames"])
+      ]),
     RosterCharacter(
-      "chevreuse", "Chevreuse", .pyroDamage, [.hpSupport],
-      ["Noblesse Oblige", "Tenacity of the Millelith"], heals: true),
+      "arlecchino", "Arlecchino", .pyroDamage,
+      [
+        Build(
+          .atkEMCrit,
+          sets: [
+            "Fragment of Harmonic Whimsy", "Gladiator's Finale", "Night of the Sky's Unveiling",
+          ])
+      ]),
     RosterCharacter(
-      "dehya", "Dehya", .pyroDamage, [.hpCrit, .atkCrit],
-      ["Emblem of Severed Fate", "Vermillion Hereafter"]),
+      "chevreuse", "Chevreuse", .pyroDamage,
+      [Build(.hpSupport, sets: ["Noblesse Oblige", "Song of Days Past"])], heals: true),
     RosterCharacter(
-      "diluc", "Diluc", .pyroDamage, [.atkEMCrit],
-      ["Crimson Witch of Flames", "Gladiator's Finale"]),
+      "dehya", "Dehya", .pyroDamage,
+      [
+        Build(
+          .hpSupport,
+          sets: [
+            "Tenacity of the Millelith", "Scroll of the Hero of Cinder City",
+            "Silken Moon's Serenade",
+          ])
+      ]),
     RosterCharacter(
-      "gaming", "Gaming", .pyroDamage, [.atkEMCrit],
-      ["Marechaussee Hunter", "Crimson Witch of Flames"]),
+      "diluc", "Diluc", .pyroDamage,
+      [Build(.atkEMCrit, sets: ["Crimson Witch of Flames", "Gilded Dreams"])]),
     RosterCharacter(
-      "hu-tao", "Hu Tao", .pyroDamage, [.hpEMCrit],
-      ["Crimson Witch of Flames", "Shimenawa's Reminiscence"]),
-    RosterCharacter("klee", "Klee", .pyroDamage, [.atkEMCrit], ["Crimson Witch of Flames"]),
-    RosterCharacter("lyney", "Lyney", .pyroDamage, [.atkCrit], ["Marechaussee Hunter"]),
+      "gaming", "Gaming", .pyroDamage,
+      [Build(.atkEMCrit, sets: ["Crimson Witch of Flames", "Long Night's Oath", "Gilded Dreams"])]),
     RosterCharacter(
-      "nicole", "Nicole", .pyroDamage, [.atkSupport],
-      ["Celestial Gift", "Scroll of the Hero of Cinder City"]),
+      "hu-tao", "Hu Tao", .pyroDamage,
+      [Build(.hpEMCrit, sets: ["Crimson Witch of Flames", "Shimenawa's Reminiscence"])]),
     RosterCharacter(
-      "thoma", "Thoma", .pyroDamage, [.hpSupport, .em],
-      ["Tenacity of the Millelith", "Flower of Paradise Lost"]),
+      "klee", "Klee", .pyroDamage,
+      [
+        Build(
+          .atkCrit, goblets: [.pyroDamage, .atkPercent],
+          sets: ["A Day Carved From Rising Winds", "Lavawalker", "Crimson Witch of Flames"])
+      ]),
     RosterCharacter(
-      "xinyan", "Xinyan", .physicalDamage, [.atkCrit], ["Pale Flame", "Noblesse Oblige"]),
+      "lyney", "Lyney", .pyroDamage, [Build(.atkCrit, sets: ["Marechaussee Hunter", "Lavawalker"])]),
     RosterCharacter(
-      "yanfei", "Yanfei", .pyroDamage, [.atkEMCrit],
-      ["Crimson Witch of Flames", "Wanderer's Troupe"]),
+      "nicole", "Nicole", .pyroDamage,
+      [
+        Build(
+          .atkSupport,
+          sets: ["Celestial Gift", "Scroll of the Hero of Cinder City", "Noblesse Oblige"])
+      ]),
     RosterCharacter(
-      "yoimiya", "Yoimiya", .pyroDamage, [.atkEMCrit],
-      ["Shimenawa's Reminiscence", "Echoes of an Offering"]),
+      "thoma", "Thoma", .pyroDamage,
+      [
+        Build(.hpSupport, nil, "Shield support", sets: ["Noblesse Oblige", .two(.hp, .er)]),
+        Build(.em, nil, "Burgeon", sets: ["Flower of Paradise Lost", "Gilded Dreams"]),
+      ]),
+    RosterCharacter(
+      "xinyan", "Xinyan", .physicalDamage,
+      [Build(.atkCrit, sets: ["Pale Flame", "Noblesse Oblige"])]),
+    RosterCharacter(
+      "yanfei", "Yanfei", .pyroDamage,
+      [Build(.atkEMCrit, sets: ["Crimson Witch of Flames", "Wanderer's Troupe"])]),
+    RosterCharacter(
+      "yoimiya", "Yoimiya", .pyroDamage,
+      [
+        Build(
+          .atkEMCrit,
+          sets: ["Shimenawa's Reminiscence", "Echoes of an Offering", "Marechaussee Hunter"])
+      ]),
   ]
 }

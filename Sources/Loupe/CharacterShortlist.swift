@@ -7,7 +7,7 @@ import LoupeCore
 /// special rules pick a lower row, such as a support's grade counting only at S. The visible rows
 /// show one role per character and different archetypes before repeating one, since an
 /// archetype's characters share a grade. The full list keeps every role, so a character's other
-/// roles remain selectable.
+/// roles remain selectable, and the selected character's other builds are listed in its detail.
 struct CharacterShortlist {
   let allMatches: [CharacterMatch]
   let visibleMatches: [CharacterMatch]
@@ -85,9 +85,15 @@ struct CharacterShortlist {
     standings[match.roleID, default: .open]
   }
 
-  /// The character's name, plus the role when the full list holds another role of theirs.
+  /// The character's name, plus the build when the character has several in the dataset or the
+  /// full list holds another role of theirs.
   func label(_ match: CharacterMatch) -> String {
-    allMatches.contains { $0.characterID == match.characterID && $0.roleID != match.roleID }
+    match.buildName != nil || !otherBuilds(of: match).isEmpty
       ? "\(match.characterName) · \(match.roleName)" : match.characterName
+  }
+
+  /// The character's other roles that also fit the piece, in list order.
+  func otherBuilds(of match: CharacterMatch) -> [CharacterMatch] {
+    allMatches.filter { $0.characterID == match.characterID && $0.roleID != match.roleID }
   }
 }

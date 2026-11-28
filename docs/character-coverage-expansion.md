@@ -2,6 +2,11 @@
 
 Reviewed 2026-09-27. Dataset: `reviewed-2026-09-27.1`.
 
+Sets were revised on 2026-11-28 (`reviewed-2026-11-28.1`) against the current KQM guides:
+Neuvillette drops Heart of Depth and Yelan drops Nymph's Dream, which the guides call
+placeholders or low-ER fallbacks; Alhaitham and Kuki Shinobu add 2pc EM + 2pc EM; Sucrose adds
+Instructor for Dendro teams. Stats and conditions are unchanged.
+
 The registry contains 15 distinct characters: the original five plus ten
 additions. Each has one role. These selections cover different stat needs;
 they are not a popularity ranking or a claim of current-roster completeness.
@@ -49,14 +54,14 @@ secondary stats have zero numerical weight.
 
 - **Neuvillette, on-field HP Charged Attacks.** HP% sands; Hydro or HP%
   goblet; Crit or HP% circlet. Core: HP% and Crit. Secondary: ER and flat HP.
-  Marechaussee is preferred; Heart of Depth is a fallback. Droplets, HP-change
+  Marechaussee is the only listed set. Droplets, HP-change
   stacks, Crit overcap, weapon buffs and HP-main combinations need build
   context. Triple HP% is not recommended by independent matching.
   [KQM: On-Field DPS and Artifacts](https://keqingmains.com/q/neuvillette-quickguide/),
   Luna IV; set calculations 5.8.
 - **Yelan, off-field HP Burst damage.** HP% or ER sands; Hydro or HP%
   goblet; Crit or HP% circlet. Core: HP% and Crit; ER is secondary. Emblem is
-  preferred; Nymph's Dream is a low-ER fallback. HP goblet and HP circlet are
+  the only listed set. HP goblet and HP circlet are
   alternatives, not a combined recommendation. Normal Attack triggers and
   energy supply remain unknown.
   [KQM: Off-Field DPS, Artifacts and weapons](https://keqingmains.com/q/yelan-quickguide/),
