@@ -117,7 +117,7 @@ The **Farming** window (**Window > Farming**, ⌘2, or **Open Farming** on the d
 
 **Account** ranks domains for the characters you own, and lists the sets they wear from weakest to strongest: how many of their slots are ready, who uses the set, and runs per upgrade. A ready slot wears an A or better, or a piece valued for its main stat alone. A set is strong with 80% of its slots ready and weak under 40%.
 
-**My characters…** is where you tick the characters you own, optionally. Loupe can't see your account, and the list stays on this Mac. Each character uses its reviewed role, or its first archetype as listed in the [archetype table](docs/archetypes.md), until you pick another. Star the ones you're building now and the account ranking counts them double; the runs it shows don't change. With no characters entered, the account counts every character once, which says more about domains in general than about your account.
+**My characters…** is where you tick the characters you own, optionally. Loupe can't see your account, and the list stays on this Mac. Each character uses its first build as listed in the [archetype table](docs/archetypes.md), until you pick another. Star the ones you're building now and the account ranking counts them double; the runs it shows don't change. With no characters entered, the account counts every character once, which says more about domains in general than about your account.
 
 How it counts:
 

@@ -67,7 +67,8 @@ Choices worth knowing:
 - **Several builds for one character** when guides give each its own stats; see below. 13
   characters have two: Bennett, Freminet, Ganyu, Ifa, Keqing, Lan Yan, Lisa, Mitya, Raiden, Razor,
   Thoma, Venti and Yae Miko. Each build of such a character is named, and the app shows the name
-  wherever it shows that character's grade or verdict.
+  wherever it shows that character's grade or verdict. The table lists a character's builds in
+  the roster's order, and Farming plans the first until another is picked.
 - **2pc + 2pc.** A set option can be two pieces each of two two-piece bonuses, such as
   "2pc ATK% + 2pc ER". A five-star piece of any set granting either bonus is on-set for it, and it
   competes with saved pieces of every such set; four-star pieces only count toward a named
@@ -118,17 +119,17 @@ the build's goblets where it takes its own DMG Bonus or lists its own; "—" mea
 | Faruzan | — | Energy support | Anemo DMG, ATK%, HP% | — | Tenacity of the Millelith; Viridescent Venerer; Noblesse Oblige |
 | Fischl | — | ATK reaction; reviewed role | Electro DMG | — | Golden Troupe; Gilded Dreams |
 | Flins | — | ATK reaction | ATK%, EM | Sands ATK%, EM | Night of the Sky's Unveiling; Marechaussee Hunter |
-| Freminet | Cryo | ATK crit | Cryo DMG, ATK% | — | Blizzard Strayer; Golden Troupe; Marechaussee Hunter |
 | Freminet | Physical | ATK crit | Physical DMG | — | Pale Flame; Marechaussee Hunter; Blizzard Strayer |
+| Freminet | Cryo | ATK crit | Cryo DMG, ATK% | — | Blizzard Strayer; Golden Troupe; Marechaussee Hunter |
 | Furina | — | HP crit; reviewed role | Hydro DMG, HP% | — | Golden Troupe; Tenacity of the Millelith |
 | Gaming | — | ATK reaction | Pyro DMG | — | Crimson Witch of Flames; Long Night's Oath; Gilded Dreams |
-| Ganyu | Freeze | ATK crit | Cryo DMG | — | Blizzard Strayer; Marechaussee Hunter; Noblesse Oblige |
 | Ganyu | Melt | ATK reaction | Cryo DMG | — | Wanderer's Troupe; Unfinished Reverie; Marechaussee Hunter |
+| Ganyu | Freeze | ATK crit | Cryo DMG | — | Blizzard Strayer; Marechaussee Hunter; Noblesse Oblige |
 | Gorou | — | Energy support | DEF%, Geo DMG | Circlet CRIT Rate | Scroll of the Hero of Cinder City; Instructor; Noblesse Oblige; The Exile |
 | Hu Tao | — | HP reaction | Pyro DMG | — | Crimson Witch of Flames; Shimenawa's Reminiscence |
 | Iansan | — | ATK support; heals | — | — | Scroll of the Hero of Cinder City; Noblesse Oblige |
-| Ifa | Anemo DPS | ATK crit | Anemo DMG | — | Obsidian Codex; Viridescent Venerer |
 | Ifa | Swirl driver / healer | EM reaction support | — | Circlet EM, CRIT Rate, Healing | Viridescent Venerer; Scroll of the Hero of Cinder City |
+| Ifa | Anemo DPS | ATK crit | Anemo DMG | — | Obsidian Codex; Viridescent Venerer |
 | Illuga | — | EM reaction support | — | — | Silken Moon's Serenade; Scroll of the Hero of Cinder City; Noblesse Oblige |
 | Ineffa | — | ATK reaction | ATK%, EM | — | Aubade of Morningstar and Moon; Silken Moon's Serenade; Night of the Sky's Unveiling |
 | Jahoda | — | ATK support; heals | — | — | Viridescent Venerer; Silken Moon's Serenade; Tenacity of the Millelith |
@@ -146,20 +147,20 @@ the build's goblets where it takes its own DMG Bonus or lists its own; "—" mea
 | Klee | — | ATK crit | Pyro DMG, ATK% | — | A Day Carved From Rising Winds; Lavawalker; Crimson Witch of Flames |
 | Kujou Sara | — | Energy support | Electro DMG, ATK%, HP% | — | Emblem of Severed Fate; Noblesse Oblige |
 | Kuki Shinobu | — | EM reaction support; reviewed role | — | — | Flower of Paradise Lost; Gilded Dreams; 2pc EM + 2pc EM; Instructor |
-| Lan Yan | On-field driver | EM reaction support | — | — | Viridescent Venerer |
 | Lan Yan | Shield support | ATK support | — | — | Viridescent Venerer; Scroll of the Hero of Cinder City |
+| Lan Yan | On-field driver | EM reaction support | — | — | Viridescent Venerer |
 | Lauma | — | EM reaction support | — | — | Silken Moon's Serenade; Deepwood Memories |
 | Layla | — | HP support | — | — | Tenacity of the Millelith |
 | Linnea | — | DEF crit | DEF% | Circlet CRIT Rate, CRIT DMG, DEF% | Aubade of Morningstar and Moon; Husk of Opulent Dreams; Silken Moon's Serenade |
-| Lisa | Off-field support | ATK crit | Electro DMG | — | Emblem of Severed Fate; Noblesse Oblige; Scroll of the Hero of Cinder City |
 | Lisa | On-field DPS | ATK reaction | Electro DMG | — | Thundering Fury; Thundersoother; Marechaussee Hunter |
+| Lisa | Off-field support | ATK crit | Electro DMG | — | Emblem of Severed Fate; Noblesse Oblige; Scroll of the Hero of Cinder City |
 | Lohen | — | ATK crit | Cryo DMG, ATK% | — | A Day Carved From Rising Winds; Shimenawa's Reminiscence; Unfinished Reverie; Marechaussee Hunter |
 | Lynette | — | ATK crit | Anemo DMG, ATK% | — | Viridescent Venerer; Emblem of Severed Fate |
 | Lyney | — | ATK crit | Pyro DMG | — | Marechaussee Hunter; Lavawalker |
 | Mavuika | — | ATK reaction | Pyro DMG | — | Obsidian Codex; Scroll of the Hero of Cinder City |
 | Mika | — | HP support; heals | — | — | Noblesse Oblige; Ocean-Hued Clam |
-| Mitya | Off-field | EM reaction support | — | Circlet EM | Gilded Dreams; Heart of the Furnace; 2pc EM + 2pc EM |
 | Mitya | On-field | EM crit | EM | Sands EM | 2pc EM + 2pc EM; Disenchantment in Deep Shadow |
+| Mitya | Off-field | EM reaction support | — | Circlet EM | Gilded Dreams; Heart of the Furnace; 2pc EM + 2pc EM |
 | Mona | — | Energy support | Hydro DMG, ATK%, HP% | — | Celestial Gift; Noblesse Oblige; Tenacity of the Millelith |
 | Mualani | — | HP reaction | Hydro DMG, HP% | Circlet CRIT Rate, CRIT DMG, HP% | Obsidian Codex |
 | Nahida | — | EM crit; reviewed role | Dendro DMG, EM | — | Deepwood Memories; Gilded Dreams; Instructor |
@@ -174,10 +175,10 @@ the build's goblets where it takes its own DMG Bonus or lists its own; "—" mea
 | Ororon | — | ATK crit | Electro DMG, ATK% | — | Scroll of the Hero of Cinder City; Noblesse Oblige |
 | Prune | — | ATK support | — | — | Viridescent Venerer; Celestial Gift; Scroll of the Hero of Cinder City |
 | Qiqi | — | ATK support; heals | — | — | Tenacity of the Millelith; Scroll of the Hero of Cinder City; Heart of the Furnace; Ocean-Hued Clam |
-| Raiden Shogun | Burst DPS | Energy-scaling Burst | Electro DMG, ATK% | — | Emblem of Severed Fate; Night of the Sky's Unveiling |
 | Raiden Shogun | Hyperbloom | EM reaction support; reviewed role | — | — | Flower of Paradise Lost; Gilded Dreams |
-| Razor | Aggravate | ATK reaction | Electro DMG, ATK% | — | Thundering Fury |
+| Raiden Shogun | Burst DPS | Energy-scaling Burst | Electro DMG, ATK% | — | Emblem of Severed Fate; Night of the Sky's Unveiling |
 | Razor | Physical | ATK crit | Physical DMG, ATK% | — | Pale Flame; Gladiator's Finale |
+| Razor | Aggravate | ATK reaction | Electro DMG, ATK% | — | Thundering Fury |
 | Rosaria | — | ATK crit | Cryo DMG | — | Noblesse Oblige; Blizzard Strayer; Emblem of Severed Fate; Scroll of the Hero of Cinder City |
 | Sandrone | — | ATK reaction | ATK% | Sands ATK% | Disenchantment in Deep Shadow |
 | Sangonomiya Kokomi | — | HP support; reviewed role | — | — | Ocean-Hued Clam; Tenacity of the Millelith |
@@ -189,8 +190,8 @@ the build's goblets where it takes its own DMG Bonus or lists its own; "—" mea
 | Skirk | — | ATK crit | Cryo DMG, ATK% | — | Finale of the Deep Galleries; Marechaussee Hunter |
 | Sucrose | — | EM reaction support; reviewed role | — | — | Viridescent Venerer; Deepwood Memories; Instructor |
 | Tartaglia | — | ATK crit | Hydro DMG | — | Nymph's Dream; Heart of Depth; 2pc ATK% + 2pc Hydro |
-| Thoma | Burgeon | EM reaction support | — | — | Flower of Paradise Lost; Gilded Dreams |
 | Thoma | Shield support | HP support | — | — | Noblesse Oblige; 2pc HP% + 2pc ER |
+| Thoma | Burgeon | EM reaction support | — | — | Flower of Paradise Lost; Gilded Dreams |
 | Tighnari | — | ATK reaction | Dendro DMG | — | Wanderer's Troupe; Gilded Dreams; Deepwood Memories |
 | Traveler (Anemo) | — | EM reaction support | — | — | Viridescent Venerer |
 | Traveler (Cryo) | — | ATK crit | ATK% | — | Disenchantment in Deep Shadow; Heart of the Furnace; Tenacity of the Millelith |
@@ -202,8 +203,8 @@ the build's goblets where it takes its own DMG Bonus or lists its own; "—" mea
 | Valeriy | — | ATK support | — | — | Noblesse Oblige; 2pc ATK% + 2pc ATK%; A Day Carved From Rising Winds; Instructor |
 | Varesa | — | ATK crit | Electro DMG, ATK% | — | Long Night's Oath; Obsidian Codex |
 | Varka | — | ATK crit | ATK%, Pyro DMG, Cryo DMG | — | A Day Carved From Rising Winds; Shimenawa's Reminiscence; Desert Pavilion Chronicle |
-| Venti | On-field DPS | ATK crit | Anemo DMG, ATK% | — | A Day Carved From Rising Winds; Echoes of an Offering; Viridescent Venerer |
 | Venti | Support | EM reaction support | — | — | Viridescent Venerer |
+| Venti | On-field DPS | ATK crit | Anemo DMG, ATK% | — | A Day Carved From Rising Winds; Echoes of an Offering; Viridescent Venerer |
 | Vesna | — | ATK crit | ATK% | — | Scarlet Proof |
 | Vodyanitsa | — | HP support; heals | — | — | Tenacity of the Millelith; 2pc HP% + 2pc HP%; Scroll of the Hero of Cinder City |
 | Wanderer | — | ATK crit | Anemo DMG, ATK% | — | Desert Pavilion Chronicle; Shimenawa's Reminiscence; Marechaussee Hunter |
@@ -214,8 +215,8 @@ the build's goblets where it takes its own DMG Bonus or lists its own; "—" mea
 | Xilonen | — | DEF support; heals | — | — | Scroll of the Hero of Cinder City; Archaic Petra; Instructor |
 | Xingqiu | — | ATK crit; reviewed role | Hydro DMG | — | Emblem of Severed Fate; Noblesse Oblige |
 | Xinyan | — | ATK crit | Physical DMG | — | Pale Flame; Noblesse Oblige |
-| Yae Miko | Aggravate / Lunar-Charged | ATK reaction | Electro DMG, EM | — | Golden Troupe; Gilded Dreams; Night of the Sky's Unveiling |
 | Yae Miko | Stellar-Conduct | ATK reaction | ATK%, EM | Sands ATK%, EM | Disenchantment in Deep Shadow; Heart of the Furnace |
+| Yae Miko | Aggravate / Lunar-Charged | ATK reaction | Electro DMG, EM | — | Golden Troupe; Gilded Dreams; Night of the Sky's Unveiling |
 | Yanfei | — | ATK reaction | Pyro DMG | — | Crimson Witch of Flames; Wanderer's Troupe |
 | Yaoyao | — | HP support; heals | — | — | Deepwood Memories; Tenacity of the Millelith |
 | Yelan | — | HP crit; reviewed role | Hydro DMG, HP% | — | Emblem of Severed Fate |
