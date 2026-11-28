@@ -242,8 +242,9 @@ A reviewed role keeps its own reviewed main stats and sets; the row shows the bu
 
 Not assigned: "Somnia", which Genshin Optimizer lists but neither KQM nor Prydwen has, and
 Anastasya (Cryo) and Danica (Electro), which Prydwen teases but which are unreleased. The Cryo
-Traveler is assigned as of 2026-11-28. Four-star sets are left out because Loupe grades five-star
-pieces only.
+Traveler is assigned as of 2026-11-28. Four-star sets are listed only where a guide gives one to a
+support (see Sources). A four-star piece counts toward a four-piece set a build names, never
+toward a 2pc + 2pc mix, and is judged without a grade.
 
 ## Sources
 

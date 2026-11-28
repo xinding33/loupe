@@ -101,20 +101,25 @@ func anHPSetSandsIsOnSetForNilousTwoPieceHPBuild(set: String) throws {
     try sands("Shimenawa's Reminiscence", .atkPercent, level: 20, crit: 23.34),
     try sands("Gladiator's Finale", .atkPercent, level: 20, crit: 19.45),
     try sands("Noblesse Oblige", .atkPercent, level: 20, crit: 19.45),
+    try sands("Emblem of Severed Fate", .atkPercent, level: 20, crit: 23.34),
   ]
-  let shenhe = try #require(
-    CharacterAssessment.evaluate(piece, inventory: inventory).first {
-      $0.characterID == "shenhe"
-    })
+  let matches = CharacterAssessment.evaluate(piece, inventory: inventory)
+  let shenhe = try #require(matches.first { $0.characterID == "shenhe" })
   #expect(shenhe.pool == .twoPiece(.atk, .atk))
-  // Shimenawa and Gladiator grant ATK%; Noblesse Oblige does not.
+  // Shimenawa and Gladiator grant ATK%; Noblesse Oblige and Emblem do not.
   #expect(shenhe.potential?.comparisonCount == 2)
+  // Charlotte shares Shenhe's stats but her mix takes an ER set, so Emblem competes too: the two
+  // pools must not share a forecast.
+  let charlotte = try #require(matches.first { $0.characterID == "charlotte" })
+  #expect(charlotte.profile.weights == shenhe.profile.weights)
+  #expect(charlotte.pool == .twoPiece(.atk, .er))
+  #expect(charlotte.potential?.comparisonCount == 3)
   let sameSet = try Potential.evaluate(
     piece, profile: shenhe.profile, inventory: inventory, scope: .sameSet)
   let allSets = try Potential.evaluate(
     piece, profile: shenhe.profile, inventory: inventory, scope: .offPiece)
   #expect(sameSet.comparisonCount == 1)
-  #expect(allSets.comparisonCount == 3)
+  #expect(allSets.comparisonCount == 4)
   let role = RoleContext(
     shenhe, artifact: piece, saved: inventory, matches: [shenhe], policy: .standard)
   #expect(role.saved.count == 2)

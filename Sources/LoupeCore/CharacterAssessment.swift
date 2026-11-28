@@ -80,11 +80,15 @@ public enum CharacterAssessment {
       let fit = set?.fit ?? .offPiece
       let pool = set?.pool ?? .allSets
       var conditions = role.conditions
+      // An off-piece leaves four slots, enough for a four-piece set or a 2pc + 2pc mix.
+      let bonuses =
+        role.sets.contains { $0.requiredPieces == 2 }
+        ? "the build's four-piece set or 2pc + 2pc mix" : "any required four-piece set"
       conditions.append(
         RoleCondition(
           .setActivation,
           set.map { "On-set candidate only. \($0.choice.requirement) \($0.condition)" }
-            ?? "Off-piece candidate: the other four slots must supply any required four-piece set. Loadout unknown."
+            ?? "Off-piece candidate: the other four slots must supply \(bonuses). Loadout unknown."
         ))
       if artifact.main == .energyRecharge {
         conditions.append(

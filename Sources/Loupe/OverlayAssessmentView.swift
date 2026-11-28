@@ -250,7 +250,7 @@ struct OverlayView: View {
         }
       }
       Text(
-        "\(shortlist.visibleMatches.count) of \(shortlist.allMatches.count) eligible / partial coverage. All in dashboard."
+        "\(rows.count) of \(shortlist.allMatches.count) eligible / partial coverage. All in dashboard."
       )
       .font(.system(size: 9)).foregroundStyle(.secondary)
       .fixedSize(horizontal: false, vertical: true)
