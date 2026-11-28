@@ -184,6 +184,9 @@ public struct RosterCharacter: Sendable {
     self.heals = heals
   }
 
+  /// A build's role ID: its own slug, or its archetype's where the character has one build of it.
+  func roleID(_ build: Build) -> String { "\(id).\(build.slug ?? build.archetype.rawValue)" }
+
   func role(_ build: Build) -> CharacterRole {
     let archetype = Archetype.named(build.archetype)
     var mains = archetype.mains(damage: damage, heals: heals)
@@ -192,7 +195,7 @@ public struct RosterCharacter: Sendable {
     if let circlet = build.circlet { mains[.circlet] = circlet }
     return CharacterRole(
       characterID: id, characterName: name,
-      roleID: "\(id).\(build.slug ?? archetype.id.rawValue)",
+      roleID: roleID(build),
       roleName: build.name ?? "\(archetype.name) (archetype)", mains: mains,
       usefulStats: archetype.usefulStats, secondaryStats: archetype.secondaryStats,
       sets: build.sets.enumerated().map { index, set in
