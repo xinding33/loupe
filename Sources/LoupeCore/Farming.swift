@@ -82,12 +82,17 @@ public struct OwnedCharacter: Codable, Equatable, Sendable, Identifiable {
     roles(for: characterID).first
   }
 
-  /// A character's roles in the roster's archetype order, so its first-listed archetype leads. A
-  /// reviewed role takes the place of the archetype it matches; others follow it.
+  /// A character's roles in the roster's build order, so its first-listed build leads. A reviewed
+  /// role takes the place of the build it replaces: the first of its archetype.
   public static func roles(for characterID: String) -> [CharacterRole] {
-    let order = Roster.characters.first { $0.id == characterID }?.archetypes ?? []
+    let character = Roster.characters.first { $0.id == characterID }
+    let builds = character?.builds ?? []
     func rank(_ role: CharacterRole) -> Int {
-      role.archetype.flatMap { order.firstIndex(of: $0) } ?? order.count
+      let index =
+        role.isReviewed
+        ? builds.firstIndex { $0.archetype == role.archetype }
+        : builds.firstIndex { character?.roleID($0) == role.roleID }
+      return index ?? builds.count
     }
     return CharacterRoles.all.enumerated().filter { $0.element.characterID == characterID }
       .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
@@ -196,7 +201,8 @@ public struct SetStrength: Sendable, Identifiable {
 
 /// What to farm, for one character or a whole account.
 ///
-/// Each role wears its four-piece set: the first five-star set it lists. A new drop is an
+/// Each role wears its four-piece set: the first five-star one it lists, even where the role
+/// lists a 2pc + 2pc mix ahead of it, since a mix has no one domain to farm. A new drop is an
 /// upgrade for a role when it's that set, in a slot and with a main stat the role uses, and its
 /// final +20 score for the role is above the piece worn there and at least the role's A cutoff
 /// (`RollGrade`), so an empty slot isn't filled by a piece the verdicts would feed. Mains the
@@ -228,8 +234,8 @@ public enum FarmingPlan {
     public let unfarmable: [CharacterRole]
   }
 
-  /// The set a role farms: the first five-star set it lists. Four-star-only sets such as
-  /// Instructor are skipped.
+  /// The set a role farms: the first five-star four-piece set it lists. 2pc + 2pc mixes and
+  /// four-star-only sets such as Instructor are skipped.
   public static func set(for role: CharacterRole) -> String? {
     role.sets.map(\.name).first(where: ArtifactDomain.isFiveStar)
   }

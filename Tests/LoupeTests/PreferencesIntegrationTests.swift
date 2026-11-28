@@ -68,3 +68,27 @@ import Testing
   second.requestFarmingPlan()
   #expect(await second.settledFarmingPlan()?.domains.first?.needs.first?.weight == 1)
 }
+
+@MainActor
+@Test func switchingToAnotherBuildOfTheSameArchetypeReplansAndOutlastsARelaunch() async throws {
+  let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let inventory = folder.appending(path: "inventory.json")
+  let first = Model(inventoryFile: inventory)
+  // Both of Yae Miko's builds are ATK reaction builds; only the role ID tells them apart.
+  first.ownedCharacters = [OwnedCharacter(characterID: "yae-miko")]
+  #expect(first.ownedCharacters[0].roleID == "yae-miko.stellar-conduct")
+  first.requestFarmingPlan()
+  let stellar = try #require(await first.settledFarmingPlan())
+  #expect(stellar.sets.map(\.set) == ["Disenchantment in Deep Shadow"])
+
+  first.ownedCharacters[0].roleID = "yae-miko.aggravate"
+  let aggravate = try #require(await first.settledFarmingPlan())
+  #expect(aggravate.sets.map(\.set) == ["Golden Troupe"])
+  #expect(aggravate.domains.map(\.domain.name) == ["Denouement of Sin"])
+
+  let second = Model(inventoryFile: inventory)
+  #expect(second.ownedCharacters.map(\.roleID) == ["yae-miko.aggravate"])
+  second.requestFarmingPlan()
+  #expect(await second.settledFarmingPlan()?.sets.map(\.set) == ["Golden Troupe"])
+}

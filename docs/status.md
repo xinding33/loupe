@@ -49,9 +49,14 @@ behavior on the real game, or performance.
 - Saved inventory with collection, upgrade linking, GOOD and backup import,
   undo, and coverage by slot and main stat.
 - Character assessment for every playable character through 12 shared
-  [archetypes](archetypes.md), dataset `archetypes-2026-10-26.1` (2026-10-26),
-  plus the 15 reviewed roles of `reviewed-2026-10-26.1`, which keep their
-  advice; the 2026-10-26 versions add four-star alternative sets. A five-candidate shortlist is shared by the dashboard and overlay.
+  [archetypes](archetypes.md), dataset `archetypes-2026-11-28.2` (2026-11-28),
+  plus the 15 reviewed roles of `reviewed-2026-11-28.1`, which keep their
+  advice; the 2026-10-26 versions add four-star alternative sets, and the
+  2026-11-28 dataset re-checks every character against KQM and Prydwen and
+  gives each character its own builds, with 2pc + 2pc set options. The same
+  check revised the sets of five reviewed roles (Alhaitham, Kuki Shinobu,
+  Neuvillette, Sucrose, Yelan). A
+  five-candidate shortlist is shared by the dashboard and overlay.
 - Experimental S/A/B/C/D roll grades for every role, calibration
   `roll-2026-10-26.1`: example starts from the user's rules of thumb, a
   rarity limit, and weighted rolls (crit over the scaling stat).
@@ -168,9 +173,10 @@ In suggested order. The first two need the game running.
    characters they may own later. Verdict defaults, including the off-set
    bars, still need tuning on a real inventory. See
    [grading approach](grading-approach.md).
-5. Character coverage: every character has archetype roles; 15 were reviewed
-   one by one. Archetype assignments for characters from 5.0 onward rest on
-   one or two guides each, and "Somnia" and the Cryo Traveler are unassigned.
+5. Character coverage: every character has archetype builds (13 have two); 15
+   roles were reviewed one by one. Build assignments rest on one or two guides each (KQM and
+   Prydwen, re-checked 2026-11-28); "Somnia" and the unreleased Anastasya and
+   Danica are unassigned.
    See [archetypes](archetypes.md).
 
 Grading direction changed on 2026-10-22: see [grading approach](grading-approach.md).

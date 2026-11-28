@@ -32,6 +32,8 @@ public struct Verdict: Sendable, Equatable {
   public let roleID: String?
   public let roleName: String?
   public let characterName: String?
+  /// The role's name when the character has several builds, so the verdict says which.
+  public let buildName: String?
   /// Why, without the character's name, so a narrow surface can show it beside the name.
   public let reason: String
   /// Each role's standing by role ID. Roles missing from it are open.
@@ -50,12 +52,19 @@ public struct Verdict: Sendable, Equatable {
     self.roleID = match?.roleID
     self.roleName = match?.roleName
     self.characterName = match?.characterName
+    self.buildName = match?.buildName
     self.reason = reason
+  }
+
+  /// The character it concerns, with the build when the character has several: "Raiden Shogun,
+  /// Burst DPS".
+  public var subject: String? {
+    characterName.map { name in buildName.map { "\(name), \($0)" } ?? name }
   }
 
   /// The character it concerns, then the reason. The name leads so truncation cannot hide it.
   public var summary: String {
-    characterName.map { "\($0) · \(reason)" } ?? reason
+    subject.map { "\($0) · \(reason)" } ?? reason
   }
 
   public var title: String {
@@ -100,7 +109,8 @@ public struct VerdictPolicy: Sendable {
 ///   is reviewed only when that pool is thin but not empty; other C pieces and D are fodder.
 /// A role is covered when enough saved +20 pieces of the same slot and main stat already beat the
 /// piece's best outcome for it. An on-set role counts only saved pieces of this set, which are
-/// what it would wear instead; an off-piece role counts every set. Covered roles do not decide
+/// what it would wear instead, or of any set granting either bonus of its 2pc + 2pc option; an
+/// off-piece role counts every set. Covered roles do not decide
 /// the verdict, but saved pieces never make a good piece fodder: when the rest would make it
 /// fodder and a covered role grades it S, or A for a damage role, it is kept as a spare, finished
 /// or not. A covered B can still end as fodder.
@@ -223,7 +233,8 @@ public enum VerdictEngine {
       if case .covered = standings[$0.match.roleID] { false } else { true }
     }
     guard !left.isEmpty else {
-      let pool = roles.allSatisfy { $0.match.scope == .sameSet } ? roles[0].kind : kind
+      // Name the saved pieces only when every role compares with the same ones.
+      let pool = roles.allSatisfy { $0.kind == roles[0].kind } ? roles[0].kind : kind
       let beaten = finished ? "beat it" : "beat its best outcome"
       return Verdict(kind: .fodder, reason: "Enough saved \(pool) \(beaten) for every role")
     }
@@ -391,9 +402,7 @@ extension VerdictEngine {
           < ($1.setFit == .preferred ? 1 : 0, $1.role.isReviewed ? 1 : 0)
       })
     else {
-      let used = CharacterRoles.all.contains { role in
-        role.sets.contains { Artifact.normalizeSet($0.name) == artifact.setKey }
-      }
+      let used = CharacterRoles.all.contains { role in role.sets.contains { $0.matches(artifact) } }
       return Verdict(
         kind: .fodder, match: nil,
         reason: used
@@ -442,9 +451,11 @@ struct RoleContext {
   /// An on-set role needs this set; an off-piece role accepts the slot and main from any set.
   let setChance: Double
   /// Saved +20 scores of the same slot and main stat that the role would wear instead, highest
-  /// first: this set's for an on-set role, every set's for an off-piece.
+  /// first: this set's for an on-set role, every set's for an off-piece, and every set granting
+  /// either bonus for a 2pc + 2pc option (`CharacterMatch.pool`).
   let saved: [Int]
-  /// What those saved pieces are, for reasons: "Obsidian Codex HP flowers" or "HP flowers".
+  /// What those saved pieces are, for reasons: "Obsidian Codex HP flowers", "HP flowers", or
+  /// "HP% sands from HP% sets".
   let kind: String
   /// One of them: "Obsidian Codex HP flower".
   let single: String
@@ -466,15 +477,15 @@ struct RoleContext {
       match.usefulStats.contains { $0 != artifact.main }
       ? RarityCache.shared.rarity(artifact.slot, artifact.main, match.profile) : nil
     setChance = match.setFit == .offPiece ? 1 : 0.5
-    let onSet = match.scope == .sameSet
-    self.saved = saved.filter { !onSet || $0.setKey == artifact.setKey }
+    let pool = match.pool
+    self.saved = saved.filter { pool.admits($0, for: artifact) }
       .map { match.profile.score($0.substats) }.sorted(by: >)
-    let prefix = (onSet ? "\(artifact.setName) " : "") + "\(artifact.main.label) "
-    kind = prefix + artifact.slot.plural
-    single = prefix + artifact.slot.rawValue
-    // Roles that run this set share its saved pieces; an off-piece shares every set's.
+    kind = pool.pieces(artifact)
+    single = pool.pieces(artifact, plural: false)
+    // Roles that wear pieces from within this role's pool share its saved pieces: those that run
+    // this set share its pieces, and an off-piece shares every set's.
     let group = matches.filter {
-      $0.profile.weights == match.profile.weights && (!onSet || $0.scope == .sameSet)
+      $0.profile.weights == match.profile.weights && $0.pool.isWithin(pool, for: artifact)
     }.count
     // At least one, so a role with nothing saved is never covered.
     backups = max(1, min(group, policy.maxBackups))

@@ -283,6 +283,11 @@ private struct CharacterFarmingDetail: View {
           Text("Also listed: " + others.joined(separator: ", ")).font(.caption)
             .foregroundStyle(.secondary)
         }
+        // A mix has no one domain, so the plan is for the build's first four-piece set.
+        if let mix = role.sets.first, mix.requiredPieces == 2 {
+          Text("Guides put \(mix.name) first for this build. Farming plans four-piece sets only.")
+            .font(.caption).foregroundStyle(.secondary)
+        }
       }
       SlotTable(build: build)
       Text(

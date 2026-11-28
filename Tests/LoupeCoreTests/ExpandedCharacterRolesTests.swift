@@ -103,9 +103,8 @@ import Testing
   @Test(arguments: [
     ("alhaitham", "Deepwood Memories"), ("bennett", "Scroll of the Hero of Cinder City"),
     ("fischl", "Gilded Dreams"), ("nahida", "Gilded Dreams"),
-    ("neuvillette", "Heart of Depth"), ("raiden-shogun", "Gilded Dreams"),
-    ("sucrose", "Deepwood Memories"), ("xingqiu", "Noblesse Oblige"),
-    ("yelan", "Nymph's Dream"),
+    ("raiden-shogun", "Gilded Dreams"), ("sucrose", "Deepwood Memories"),
+    ("xingqiu", "Noblesse Oblige"),
   ])
   func alternativesRetainActivationConditionsWithoutNumericalSetBonuses(
     id: String, set: String
@@ -269,8 +268,8 @@ import Testing
     // same stats off his set fill an off-piece slot, which any set's flower can fill.
     let same = try match(candidate, "kazuha", inventory: saved, excluding: linked.id)
     let all = try match(try flower(), "kazuha", inventory: saved, excluding: linked.id)
-    #expect(same.scope == .sameSet)
-    #expect(all.scope == .offPiece)
+    #expect(same.pool == .sameSet)
+    #expect(all.pool == .allSets)
     #expect(same.potential?.comparisonCount == 1)
     #expect(all.potential?.comparisonCount == 2)
     #expect(all.potential?.distribution == [6000: 1])

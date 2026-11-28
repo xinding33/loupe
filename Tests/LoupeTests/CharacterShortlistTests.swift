@@ -270,7 +270,7 @@ func shortlistFixedMainDoesNotCountAsCoreFit(slot: Slot) throws {
   await stale?.value
   await fresh?.value
   #expect(model.current?.signature == next.signature)
-  #expect(model.selectedMatch?.characterID == "itto")
+  #expect(model.selectedMatch?.characterID == "albedo")
   #expect(!model.characterShortlist.allMatches.contains { $0.characterID == "furina" })
   let pending = model.evaluate()
   model.setEnabled(false)
@@ -435,4 +435,95 @@ func shortlistFixedMainDoesNotCountAsCoreFit(slot: Slot) throws {
   #expect(shortlist.standing(gorou) == .offSetBelowBar(.s))
   #expect(
     RoleRowStatus(gorou, standing: shortlist.standing(gorou), artifact: model.current!).setAside)
+}
+
+private func raidenFlower(emHeavy: Bool) throws -> Artifact {
+  try Artifact(
+    setName: emHeavy ? "Flower of Paradise Lost" : "Emblem of Severed Fate", slot: .flower,
+    main: .hp, level: 20,
+    substats: emHeavy
+      ? [
+        Substat(.elementalMastery, 139.86), Substat(.atk, 19.45), Substat(.def, 23.15),
+        Substat(.hpPercent, 5.83),
+      ]
+      : [
+        Substat(.critRate, 11.67), Substat(.critDamage, 15.54), Substat(.energyRecharge, 12.96),
+        Substat(.def, 23.15),
+      ])
+}
+
+@Test(arguments: [true, false])
+func shortlistShowsOneRowPerCharacterWithItsBestRatedBuild(emHeavy: Bool) throws {
+  let artifact = try raidenFlower(emHeavy: emHeavy)
+  let matches = CharacterAssessment.evaluate(artifact)
+  let raiden = matches.filter { $0.characterID == "raiden-shogun" }
+  #expect(Set(raiden.map(\.roleID)) == ["raiden-shogun.hyperbloom", "raiden-shogun.er-crit"])
+  let best = emHeavy ? "raiden-shogun.hyperbloom" : "raiden-shogun.er-crit"
+  let other = try #require(raiden.first { $0.roleID != best })
+  let leader = try #require(raiden.first { $0.roleID == best })
+  func rank(_ match: CharacterMatch) -> Int {
+    match.grades.flatMap { ArtifactTier.allCases.firstIndex(of: $0.grade) } ?? .max
+  }
+  #expect(rank(leader) < rank(other))
+  let shortlist = CharacterShortlist(
+    matches: raiden + matches.filter { $0.characterID == "lyney" }, artifact: artifact,
+    selectedCharacterID: nil)
+  #expect(shortlist.visibleMatches.filter { $0.characterID == "raiden-shogun" }.count == 1)
+  #expect(shortlist.visibleMatches.first?.roleID == best)
+  #expect(shortlist.otherBuilds(of: leader).map(\.roleID) == [other.roleID])
+}
+
+@Test func shortlistLabelsNameTheBuildOfEveryMultiBuildCharacter() throws {
+  let artifact = try raidenFlower(emHeavy: false)
+  let matches = CharacterAssessment.evaluate(artifact)
+  let burst = try #require(matches.first { $0.roleID == "raiden-shogun.er-crit" })
+  let lyney = try #require(matches.first { $0.characterID == "lyney" })
+  // Raiden's other build is not in this list, but she has two in the dataset.
+  let shortlist = CharacterShortlist(
+    matches: [burst, lyney], artifact: artifact, selectedCharacterID: nil)
+  #expect(shortlist.label(burst) == "Raiden Shogun · Burst DPS")
+  #expect(shortlist.label(lyney) == "Lyney")
+  let all = CharacterShortlist(matches: matches, artifact: artifact, selectedCharacterID: nil)
+  let hyperbloom = try #require(all.allMatches.first { $0.roleID == "raiden-shogun.hyperbloom" })
+  #expect(all.label(hyperbloom) == "Raiden Shogun · Off-field Hyperbloom trigger")
+}
+
+@Test func verdictTextNamesTheBuildOfAMultiBuildCharacter() throws {
+  let artifact = try raidenFlower(emHeavy: false)
+  let matches = CharacterAssessment.evaluate(artifact)
+  let raiden = VerdictEngine.evaluate(
+    artifact, matches: matches.filter { $0.characterID == "raiden-shogun" }, inventory: [])
+  #expect(raiden.roleID == "raiden-shogun.er-crit")
+  #expect(raiden.buildName == "Burst DPS")
+  #expect(raiden.subject == "Raiden Shogun, Burst DPS")
+  #expect(raiden.summary == "Raiden Shogun, Burst DPS · \(raiden.reason)")
+  #expect(
+    VerdictBanner.text(raiden, lines: 1, displayedCharacterID: "lyney")
+      == "Raiden Shogun, Burst DPS · \(raiden.reason)")
+  let lyney = VerdictEngine.evaluate(
+    artifact, matches: matches.filter { $0.characterID == "lyney" }, inventory: [])
+  #expect(lyney.buildName == nil)
+  #expect(lyney.summary == "Lyney · \(lyney.reason)")
+}
+
+@Test func twoPieceMatchesLabelTheirBonuses() throws {
+  let sands = try Artifact(
+    setName: "Emblem of Severed Fate", slot: .sands, main: .energyRecharge, level: 0,
+    substats: [
+      Substat(.atkPercent, 5.83), Substat(.critRate, 3.89), Substat(.hp, 298.75),
+      Substat(.def, 23.15),
+    ])
+  let charlotte = try #require(
+    CharacterAssessment.evaluate(sands).first { $0.characterID == "charlotte" })
+  #expect(charlotte.setLabel == "Alt 2pc ATK% + 2pc ER")
+  #expect(charlotte.setDescription == "Alternative 2pc ATK% + 2pc ER candidate")
+  let status = RoleRowStatus(charlotte, standing: .covered(2), artifact: sands)
+  #expect(
+    status.help
+      == "2 saved Energy Recharge sands from ATK% or Energy Recharge sets already cover this role.")
+  let lyney = try #require(CharacterAssessment.evaluate(sands).first { $0.characterID == "lyney" })
+  #expect(lyney.setLabel == "Off-piece")
+  #expect(
+    RoleRowStatus(lyney, standing: .covered(1), artifact: sands).help
+      == "1 saved Energy Recharge sands already covers this role.")
 }

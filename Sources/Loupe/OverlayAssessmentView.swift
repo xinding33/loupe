@@ -2,8 +2,12 @@ import LoupeCore
 import SwiftUI
 
 enum AccountSummary {
-  static func label(_ result: Potential, scope: ComparisonScope, finished: Bool) -> String {
-    let scopeLabel = scope == .offPiece ? "all sets" : "same set"
+  static func label(_ result: Potential, pool: ComparisonPool, finished: Bool) -> String {
+    let scopeLabel =
+      switch pool {
+      case .allSets, .sameSet: pool.label.lowercased()
+      case .twoPiece: pool.label
+      }
     guard let chance = result.chanceToBeatBest else { return "No +20 baseline (\(scopeLabel))" }
     let value = finished ? (chance == 1 ? "Yes" : "No") : percent(chance)
     return "Beat saved best: \(value) (\(scopeLabel), n=\(result.comparisonCount))"
@@ -86,7 +90,8 @@ struct OverlayView: View {
           if let match {
             Text(match.characterName).font(.system(size: expanded ? 15 : 13, weight: .bold))
               .lineLimit(1)
-            if expanded {
+            // A character with several builds always says which one the grade is for.
+            if expanded || match.buildName != nil {
               Text(match.roleName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
           } else {
@@ -123,7 +128,7 @@ struct OverlayView: View {
   private func accountLine(_ artifact: Artifact) -> some View {
     if let result = model.displayedPotential {
       Text(
-        AccountSummary.label(result, scope: model.displayedScope, finished: artifact.level == 20)
+        AccountSummary.label(result, pool: model.displayedPool, finished: artifact.level == 20)
       )
       .font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
       .foregroundStyle(result.comparisonCount == 0 ? Color.secondary : .primary)
@@ -168,7 +173,7 @@ struct OverlayView: View {
       if let line = rarityLine(grades, artifact: artifact, compact: true) {
         Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
       }
-      AccountBlock(result: result, scope: model.displayedScope, finished: finished, compact: true)
+      AccountBlock(result: result, pool: model.displayedPool, finished: finished, compact: true)
         .padding(8)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     } else {
@@ -204,7 +209,13 @@ struct OverlayView: View {
         Text(CharacterRoles.noMatchDescription).font(.caption).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }
-      ForEach(shortlist.visibleMatches) { match in
+      // The selected character's other builds follow its row, a click away.
+      let rows = shortlist.visibleMatches.flatMap { match in
+        [(match, false)]
+          + (match.id == model.selectedMatch?.id
+            ? shortlist.otherBuilds(of: match).map { ($0, true) } : [])
+      }
+      ForEach(rows, id: \.0.id) { match, nested in
         let selected = model.selectedMatch?.id == match.id
         let headline = GradeHeadline(match: match, artifact: artifact)
         let status = RoleRowStatus(
@@ -216,7 +227,10 @@ struct OverlayView: View {
           HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 1).fill(selected ? Theme.accent : .clear)
               .frame(width: 2, height: 12)
-            Text(match.characterName).font(.caption.weight(selected ? .bold : .regular))
+              .padding(.leading, nested ? 10 : 0)
+            Text(nested ? match.roleName : shortlist.label(match))
+              .font(.caption.weight(selected ? .bold : .regular))
+              .foregroundStyle(nested ? .secondary : .primary)
               .lineLimit(1)
             Spacer(minLength: 4)
             Text(status.label).font(.system(size: 9.5)).foregroundStyle(.secondary)
@@ -236,7 +250,7 @@ struct OverlayView: View {
         }
       }
       Text(
-        "\(shortlist.visibleMatches.count) of \(shortlist.allMatches.count) eligible / partial coverage. All in dashboard."
+        "\(rows.count) of \(shortlist.allMatches.count) eligible / partial coverage. All in dashboard."
       )
       .font(.system(size: 9)).foregroundStyle(.secondary)
       .fixedSize(horizontal: false, vertical: true)

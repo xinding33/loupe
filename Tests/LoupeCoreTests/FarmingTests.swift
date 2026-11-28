@@ -60,12 +60,27 @@ struct FarmingTests {
   /// A role set missing from the table would quietly drop out of every plan.
   @Test func everyRoleSetIsFarmableOrFourStarOnly() {
     let fourStarOnly = ["Instructor", "The Exile"].map(Artifact.normalizeSet)
+    // A four-piece option is its set; a 2pc + 2pc mix is every set granting either bonus.
+    let named = CharacterRoles.all.flatMap(\.sets).flatMap { set -> [String] in
+      switch set.choice {
+      case .four(let name): [name]
+      case .two(let a, let b): a.sets + b.sets
+      }
+    }
     let unknown = Set(
-      CharacterRoles.all.flatMap(\.sets).map(\.name).filter {
+      named.filter {
         !ArtifactDomain.isFiveStar($0) && !fourStarOnly.contains(Artifact.normalizeSet($0))
       })
     #expect(unknown.isEmpty, "\(unknown.sorted())")
     #expect(CharacterRoles.all.allSatisfy { FarmingPlan.set(for: $0) != nil })
+  }
+
+  /// A mix has no one domain, so a build that lists one first farms its first four-piece set.
+  @Test func aBuildThatPrefersAMixFarmsItsFirstFourPieceSet() throws {
+    let nilou = Self.role("nilou.hp-support")
+    #expect(nilou.sets.first?.name == "2pc HP% + 2pc HP%")
+    #expect(FarmingPlan.set(for: nilou) == "Silken Moon's Serenade")
+    #expect(FarmingPlan.character(nilou, inventory: []).domain?.name == "Frostladen Machinery")
   }
 
   @Test func anEmptyInventoryWantsEverySlotOfTheRolesSet() throws {
@@ -155,6 +170,15 @@ struct FarmingTests {
     #expect(OwnedCharacter.defaultRole(for: "raiden-shogun")?.roleID == "raiden-shogun.hyperbloom")
     #expect(FarmingPlan.roles(owned: []).contains { $0.role.roleID == "venti.em" })
     #expect(OwnedCharacter(characterID: "venti").roleID == "venti.em")
+    // Builds with their own IDs keep the roster's order too, though "aggravate" sorts first.
+    #expect(
+      OwnedCharacter.roles(for: "yae-miko").map(\.roleID) == [
+        "yae-miko.stellar-conduct", "yae-miko.aggravate",
+      ])
+    #expect(
+      OwnedCharacter.roles(for: "bennett").map(\.roleID) == [
+        "bennett.healing-support", "bennett.atk-em-crit",
+      ])
   }
 
   @Test func aMainStatOnlyFitFillsItsSlot() throws {

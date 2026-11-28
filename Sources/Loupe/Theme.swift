@@ -242,6 +242,14 @@ extension CharacterSetFit {
   }
 }
 
+extension CharacterMatch {
+  /// The set-fit chip: "Preferred set", or a 2pc + 2pc option by its bonuses.
+  var setLabel: String {
+    guard let set = matchedSet, case .two = set.choice else { return setFit.shortLabel }
+    return setFit == .alternative ? "Alt \(set.name)" : set.name
+  }
+}
+
 /// A potential user's row label: its set fit, or why the verdict set the role aside.
 struct RoleRowStatus {
   let label: String
@@ -251,20 +259,17 @@ struct RoleRowStatus {
   init(_ match: CharacterMatch, standing: RoleStanding, artifact: Artifact) {
     switch standing {
     case .open:
-      (label, help, setAside) = (match.setFit.shortLabel, nil, false)
+      (label, help, setAside) = (match.setLabel, nil, false)
     case .covered(let count):
-      let pool = match.scope == .sameSet ? "\(artifact.setName) " : ""
       (label, help, setAside) = (
         "Covered",
         count == 1
-          ? "1 saved \(pool)\(artifact.main.label) \(artifact.slot.rawValue) already covers "
-            + "this role."
-          : "\(count) saved \(pool)\(artifact.main.label) \(artifact.slot.plural) already "
-            + "cover this role.", true
+          ? "1 saved \(match.pool.pieces(artifact, plural: false)) already covers this role."
+          : "\(count) saved \(match.pool.pieces(artifact)) already cover this role.", true
       )
     case .offSetBelowBar(let bar):
       (label, help, setAside) = (
-        match.setFit.shortLabel,
+        match.setLabel,
         "A 4+1 build rarely wears its off-set piece in the \(artifact.slot.rawValue) slot, so "
           + "this role counts it only at \(bar.atOrAbove).", true
       )
@@ -340,7 +345,7 @@ struct OutcomeLadder: View {
 /// Saved-inventory comparison. Scope and saved count are always visible with every claim.
 struct AccountBlock: View {
   let result: Potential
-  let scope: ComparisonScope
+  let pool: ComparisonPool
   let finished: Bool
   var compact = false
 
@@ -349,7 +354,7 @@ struct AccountBlock: View {
       HStack(spacing: 5) {
         Text("SAVED ACCOUNT").font(.system(size: 8.5, weight: .semibold))
           .foregroundStyle(.secondary)
-        Chip(text: scope == .offPiece ? "All sets" : "Same set")
+        Chip(text: pool.label)
         Chip(text: "n=\(result.comparisonCount) saved +20")
         Chip(text: "partial")
       }
