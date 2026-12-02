@@ -148,7 +148,13 @@ public struct InventoryGrid: Equatable, Sendable {
   /// tiles' strips is strip-colored, from `top` down by `step`, in window heights. A strip cut
   /// off by the edge of the grid, shorter than most, or by either end of `share`, is left out:
   /// its middle isn't its middle. So is anything much taller than most, such as the pale
-  /// buttons in the bar under the grid: every label strip is the same height.
+  /// buttons in the bar under the grid: every label strip is the same height. A line or two of
+  /// strip color, such as the pale top edge of each Strongbox tile, is too thin to be a strip and
+  /// is left out before judging what most strips measure: counted, the slivers outnumber the
+  /// strips and pass every strip off as too tall.
+  /// Window heights below which a run of strip color is a sliver, not a strip.
+  static let minimumStripHeight = 0.006
+
   public static func strips(_ share: [Double], top: Double, step: Double) -> [Double] {
     var runs: [(start: Int, end: Int)] = []
     var start: Int?
@@ -161,6 +167,8 @@ public struct InventoryGrid: Equatable, Sendable {
         start = nil
       }
     }
+    // Label strips are about 0.02 window heights tall.
+    runs = runs.filter { Double($0.end - $0.start) * step >= minimumStripHeight }
     guard !runs.isEmpty else { return [] }
     let typical = median(runs.map { Double($0.end - $0.start) })
     return runs.filter {

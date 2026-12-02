@@ -24,6 +24,8 @@ public struct CharacterGradeSummary: Sendable {
   public let replacementDrops: Double?
   public let calibrationID: String
   public let experimental: Bool
+  /// The lowest score, in `Profile.score` units, that earns each letter from S down to C.
+  public internal(set) var cutoffs: RollGrade.Cutoffs = []
 }
 
 public enum TierCalibration {
@@ -57,7 +59,7 @@ public enum TierCalibration {
       bestShare: unfinished.map { share($0.summary.bestPossibleScore) },
       replacementDrops: headline.flatMap { rarity.expectedDropsToBeat($0) },
       calibrationID: "\(version):\(artifact.slot.rawValue).\(artifact.main.rawValue)",
-      experimental: true)
+      experimental: true, cutoffs: cutoffs)
   }
 }
 

@@ -31,9 +31,23 @@ struct OverlayView: View {
           VerdictBanner(
             verdict: verdict, compact: true, lines: expanded ? 2 : 1,
             displayedCharacterID: model.selectedMatch?.characterID,
-            displayedRoleID: model.selectedMatch?.roleID)
+            displayedRoleID: model.selectedMatch?.roleID,
+            displayedTier: GradeHeadline(match: model.selectedMatch, artifact: artifact).tier)
         }
         hero(artifact)
+        if let breakdown = breakdown(artifact) {
+          if expanded {
+            StatTable(
+              breakdown: breakdown, subject: breakdownSubject,
+              mainFits: model.assessmentMode == .characters && model.selectedMatch != nil
+                ? true : nil
+            )
+            .padding(8)
+            .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+          } else {
+            StatChips(breakdown: breakdown, weighted: breakdownSubject != nil)
+          }
+        }
         if expanded {
           details(artifact)
         } else {
@@ -76,6 +90,19 @@ struct OverlayView: View {
     }
   }
 
+  /// The piece's lines under the shown role's or profile's weights; unweighted when no role
+  /// takes the piece, so the reading can still be checked against the card.
+  private func breakdown(_ artifact: Artifact) -> StatBreakdown? {
+    if model.assessmentMode == .profile { return StatBreakdown(artifact, profile: model.profile) }
+    return StatBreakdown(
+      artifact, profile: model.selectedMatch?.profile ?? Profile("unweighted", weights: [:]))
+  }
+
+  /// Whom the weights are for; nil when nothing weighs the lines.
+  private var breakdownSubject: String? {
+    model.assessmentMode == .characters ? model.selectedMatch?.characterName : "this profile"
+  }
+
   @ViewBuilder
   private func hero(_ artifact: Artifact) -> some View {
     if model.assessmentMode == .characters {
@@ -98,7 +125,16 @@ struct OverlayView: View {
             Text("Try a manual profile").font(.system(size: 13, weight: .semibold))
           }
         }
-        Spacer(minLength: 0)
+        Spacer(minLength: 4)
+        if !artifact.isFinished, let chance = match?.grades?.chanceOfAOrBetter {
+          VStack(alignment: .trailing, spacing: 0) {
+            Text(percent(chance))
+              .font(.system(size: expanded ? 17 : 14, weight: .bold, design: .rounded))
+              .monospacedDigit().foregroundStyle(Theme.tier(.a))
+            Text(expanded ? "finishes A or S" : "A or S").font(.system(size: 9.5))
+              .foregroundStyle(.secondary)
+          }
+        }
       }
     } else {
       HStack(spacing: 10) {
@@ -153,26 +189,9 @@ struct OverlayView: View {
     let finished = artifact.level == 20
     let grades = model.assessmentMode == .characters ? model.selectedMatch?.grades : nil
     if let result = model.displayedPotential {
-      if finished {
-        Text("Final core score \(score(result.currentScore)) useful-roll points")
-          .font(.caption)
-      } else {
-        OutcomeLadder(result: result, grades: grades, compact: true)
-        HStack(spacing: 6) {
-          Text("Now \(score(result.currentScore))").foregroundStyle(.secondary)
-          if let chance = grades?.chanceOfAOrBetter {
-            Text("·").foregroundStyle(.tertiary)
-            Text("A or better \(percent(chance))")
-          }
-          Spacer(minLength: 0)
-        }
-        .font(.caption).monospacedDigit()
-        Label(model.recommendation, systemImage: "arrow.up.forward.circle")
-          .font(.caption.weight(.medium)).foregroundStyle(Theme.accent).lineLimit(2)
-      }
-      if let line = rarityLine(grades, artifact: artifact, compact: true) {
-        Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-      }
+      outlook(result, grades: grades, artifact: artifact)
+        .padding(8)
+        .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
       AccountBlock(result: result, pool: model.displayedPool, finished: finished, compact: true)
         .padding(8)
         .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -187,12 +206,53 @@ struct OverlayView: View {
       }
     }
     if model.assessmentMode == .characters { users(artifact) }
-    stats(artifact)
     Text(
-      "Weighted-roll screen, not damage. ER needs and Crit caps are unknown. Resin assumes top-level domain runs."
+      "Experimental: weighs rolls, not damage. ER needs and crit caps unknown; resin assumes top-level runs."
     )
-    .font(.system(size: 9.5)).foregroundStyle(.tertiary)
+    .font(.system(size: 9)).foregroundStyle(.tertiary)
     .fixedSize(horizontal: false, vertical: true)
+  }
+
+  /// Where the piece lands at +20: on the role's grade bands when it has them, otherwise as
+  /// useful-roll scores.
+  @ViewBuilder
+  private func outlook(
+    _ result: Potential, grades: CharacterGradeSummary?, artifact: Artifact
+  ) -> some View {
+    let finished = artifact.level == 20
+    VStack(alignment: .leading, spacing: 5) {
+      HStack(alignment: .firstTextBaseline) {
+        Text(finished ? "FINAL" : "AT +20").font(.system(size: 8.5, weight: .semibold))
+          .foregroundStyle(.secondary)
+        Spacer(minLength: 4)
+        if !finished {
+          Text("\(result.upgradesRemaining) upgrades left").font(.system(size: 9))
+            .foregroundStyle(.tertiary)
+        }
+      }
+      if let grades,
+        let track = GradeTrack(
+          cutoffs: grades.cutoffs, potential: result, finished: finished)
+      {
+        GradeTrackView(track: track)
+      } else if finished {
+        Text("Final core score \(score(result.currentScore)) useful-roll points")
+          .font(.caption)
+      } else {
+        OutcomeLadder(result: result, grades: grades, compact: true)
+        Text("Now \(score(result.currentScore))").font(.caption).monospacedDigit()
+          .foregroundStyle(.secondary)
+      }
+      if let line = rarityLine(grades, artifact: artifact, compact: true) {
+        Text(line).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      // The activation and next checkpoint already show in the stat table; warnings don't.
+      if !finished, model.recommendation != UpgradeGuidance.checkpoint(artifact) {
+        Label(model.recommendation, systemImage: "exclamationmark.circle")
+          .font(.caption.weight(.medium)).foregroundStyle(Theme.attention).lineLimit(2)
+      }
+    }
   }
 
   private func users(_ artifact: Artifact) -> some View {
@@ -249,36 +309,8 @@ struct OverlayView: View {
           }
         }
       }
-      Text(
-        "\(rows.count) of \(shortlist.allMatches.count) eligible / partial coverage. All in dashboard."
-      )
-      .font(.system(size: 9)).foregroundStyle(.secondary)
-      .fixedSize(horizontal: false, vertical: true)
-      Text("Grades experimental").font(.system(size: 9)).foregroundStyle(.tertiary)
+      Text("\(rows.count) of \(shortlist.allMatches.count) eligible · the rest in the dashboard")
+        .font(.system(size: 9)).foregroundStyle(.secondary)
     }
-  }
-
-  private func stats(_ artifact: Artifact) -> some View {
-    let lines =
-      artifact.substats.map { ($0.key.label, $0.key.display($0.value), false) }
-      + (artifact.unactivated.map { [("\($0.key.label) at +4", $0.key.display($0.value), true)] }
-        ?? [])
-    return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 3) {
-      ForEach(Array(stride(from: 0, to: lines.count, by: 2)), id: \.self) { index in
-        GridRow {
-          ForEach(index..<min(index + 2, lines.count), id: \.self) { item in
-            HStack(spacing: 4) {
-              Text(lines[item].0).foregroundStyle(.secondary).lineLimit(1)
-              Spacer(minLength: 2)
-              Text(lines[item].1).monospacedDigit()
-            }
-            .opacity(lines[item].2 ? 0.6 : 1)
-          }
-        }
-      }
-    }
-    .font(.caption2)
-    .padding(8)
-    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 }
