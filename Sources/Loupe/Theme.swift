@@ -170,6 +170,14 @@ struct VerdictBanner: View {
   /// the verdict's.
   var displayedCharacterID: String?
   var displayedRoleID: String?
+  /// The grade shown beside the banner. When it is B or better and the verdict is still Fodder,
+  /// the reason is what explains the gap, so it reads at full strength.
+  var displayedTier: ArtifactTier?
+
+  /// Fodder despite a good grade on show: "A, but…".
+  var contradictsGrade: Bool {
+    verdict.kind == .fodder && [.s, .a, .b].contains(displayedTier)
+  }
 
   var body: some View {
     HStack(spacing: 8) {
@@ -183,7 +191,9 @@ struct VerdictBanner: View {
           verdict, lines: lines, displayedCharacterID: displayedCharacterID,
           displayedRoleID: displayedRoleID)
       )
-      .font(compact ? .caption2 : .callout).foregroundStyle(.secondary)
+      .font(compact ? .caption2 : .callout)
+      .fontWeight(contradictsGrade ? .semibold : .regular)
+      .foregroundStyle(contradictsGrade ? Color.primary : .secondary)
       .lineLimit(lines).minimumScaleFactor(0.85)
       .fixedSize(horizontal: false, vertical: lines > 1)
       Spacer(minLength: 0)

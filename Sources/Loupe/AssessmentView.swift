@@ -70,7 +70,8 @@ struct AssessmentSummary: View {
       if model.assessmentMode == .characters, let verdict = model.verdict {
         VerdictBanner(
           verdict: verdict, displayedCharacterID: model.selectedMatch?.characterID,
-          displayedRoleID: model.selectedMatch?.roleID)
+          displayedRoleID: model.selectedMatch?.roleID,
+          displayedTier: GradeHeadline(match: model.selectedMatch, artifact: artifact).tier)
       }
       if model.assessmentMode == .characters {
         characterHero
