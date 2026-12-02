@@ -44,9 +44,14 @@ struct StrongboxState {
   /// tile's card is up. And what to call it should the run stop first.
   var held: InventoryStitch.Tile?
   var heldNote: String?
-  /// When the last tile click was released, and whether its card was the one up before it.
+  /// When the last tile click was released; whether its card was the one up before it, and
+  /// that card; and whether the card the last tile taken brought up was read, and another than
+  /// before its click: then a tile held back can be clicked again with no card of another's on
+  /// its way in.
   var clickedAt: TimeInterval?
   var panelUnchanged = false
+  var unchangedCard: InventoryStitch.Card?
+  var cardFresh = false
 }
 
 /// Ticks Fodder on the Strongbox's Mystic Offering screen and locks the pieces worth keeping.
@@ -249,15 +254,15 @@ extension InventoryScanner {
     for tile in tiles {
       let card = try await take(tile, context)
       if let index = heldAt {
-        // Another tile's card is up now, or none was clicked.
-        cards[index] = try await lookAgain(context)
+        // Another tile's card is up now, or the held tile is unticked unjudged, as before.
+        cards[index] = try await lookAgain(context, another: strongbox.cardFresh)
         heldAt = nil
       }
       if strongbox.held != nil { heldAt = cards.count }
       cards.append(card)
       if card == .boundary { break }
     }
-    if let index = heldAt { cards[index] = try await lookAgain(context) }
+    if let index = heldAt { cards[index] = try await lookAgain(context, another: false) }
     cards += Array(repeating: .boundary, count: tiles.count - cards.count)
     let unlocked = strongbox.tally.unlocked.count
     progress =
@@ -328,6 +333,7 @@ extension InventoryScanner {
       strongbox.endReason = "The offering is full."
       return .boundary
     }
+    strongbox.cardFresh = false
     // A label above +0 needs no click: the +0 pieces have ended.
     if let label = tile.label, label > 0 {
       reachedLevelled()
@@ -381,12 +387,13 @@ extension InventoryScanner {
     // The tick is on this tile. The card is its own unless the click left the last one up.
     guard try await isTicked(tile) else { throw StrongboxError.noMinus }
     let card = try await freshCard(label: tile.label)
-    if strongbox.panelUnchanged, !wasTicked, strongbox.held == nil {
+    if strongbox.panelUnchanged, !wasTicked, strongbox.held == nil, after < Strongbox.capacity {
       // As on the first tile, when Mystic Offering opens with its card up. Clicked again once
-      // the next tile's card is up, when a click on it, ticked, only shows its card.
+      // the next tile's card is up, when a click on it, ticked, only shows its card. Not when
+      // it fills the offering: no other tile's card could come up.
       strongbox.held = tile
       strongbox.heldNote =
-        if case .read(let artifact) = card {
+        if case .read(let artifact) = strongbox.unchangedCard {
           "the \(artifact.setName) \(artifact.slot.label.lowercased()) whose card was up before it was ticked."
         } else {
           "the piece whose card was up before it was ticked."
@@ -399,22 +406,33 @@ extension InventoryScanner {
   }
 
   /// Clicks the tile held back again, ticked, which only shows its card, and judges it as `take`
-  /// does: unread still if its card is still the one up.
-  private func lookAgain(_ context: ScanContext) async throws -> InventoryStitch.Card {
+  /// does: unread still if its card is still the one up. Only once `another` tile's card was
+  /// read, another than before its click: a card still on its way in could be taken for the
+  /// held tile's. Otherwise it's unticked unjudged, as before it was held.
+  private func lookAgain(_ context: ScanContext, another: Bool) async throws
+    -> InventoryStitch.Card
+  {
     guard let tile = strongbox.held, let before = strongbox.ticked else {
       throw StrongboxError.count
     }
-    try await settleHint()
-    guard try await isTicked(tile) else { throw StrongboxError.noMinus }
-    try await press(tile.point, context, flag: nil, remember: true)
-    guard try await settledCount(from: before, within: 0.6) == before else {
-      throw StrongboxError.count
+    var card = InventoryStitch.Card.unread
+    if another {
+      try await settleHint()
+      guard try await isTicked(tile) else { throw StrongboxError.noMinus }
+      try await press(tile.point, context, flag: nil, remember: true)
+      guard try await settledCount(from: before, within: 0.6) == before else {
+        throw StrongboxError.count
+      }
+      card = try await freshCard(label: tile.label)
+      log("look again at the tile held back:")
+    } else {
+      log("the tile held back: no other card came up, so it's unticked unjudged")
     }
-    let card = try await freshCard(label: tile.label)
     strongbox.held = nil
+    // Named until it's dealt with, should the run stop first.
+    let judged = try await judge(tile, card, ticked: before, wasTicked: false, context)
     strongbox.heldNote = nil
-    log("look again at the tile held back:")
-    return try await judge(tile, card, ticked: before, wasTicked: false, context)
+    return judged
   }
 
   /// Keeps a ticked tile's piece as Fodder, locks it, or unticks it, by its card. `ticked` is
@@ -628,7 +646,11 @@ extension InventoryScanner {
     }
     let previous = strongbox.stray
     if let flag { strongbox.stray = flag }
-    do { _ = try await click(point, context) } catch {
+    let gridRight = strongbox.gridRight
+    let clear = { (frame: CGImage) throws in
+      if StrongboxReader.showsDialog(frame, gridRight: gridRight) { throw StrongboxError.hint }
+    }
+    do { _ = try await click(point, context, unless: clear) } catch {
       strongbox.stray = previous
       throw error
     }
@@ -794,15 +816,19 @@ extension InventoryScanner {
   /// card panel looks other than just before the click.
   private func fresh(_ card: InventoryStitch.Card, _ image: CGImage?) -> Bool {
     strongbox.panelUnchanged = false
+    strongbox.unchangedCard = nil
+    strongbox.cardFresh = false
     guard card.key != nil else { return false }
     guard let image, let before = strongbox.beforeClick,
       let after = strongbox.cardTop?.picture(of: image),
       (GrayImage.largestBlockDifference(before, after, block: 6) ?? 0) > 20
     else {
       strongbox.panelUnchanged = true
+      strongbox.unchangedCard = card
       log("card: the panel didn't change with the click, so not judged")
       return false
     }
+    strongbox.cardFresh = true
     return true
   }
 
@@ -816,7 +842,8 @@ extension InventoryScanner {
     guard let cardView else { return (.unread, nil) }
     var picture: GrayImage?
     var stillSince = ProcessInfo.processInfo.systemUptime
-    // For the log: when the card last changed, by when frames arrived.
+    // For the log: when the first frame looked at and the last change arrived.
+    var firstLook: TimeInterval?
     var lastChange: TimeInterval?
     var settled: CGImage?
     let deadline = ProcessInfo.processInfo.systemUptime + (unchanged ? 4 : 2)
@@ -829,6 +856,7 @@ extension InventoryScanner {
       let now = ProcessInfo.processInfo.systemUptime
       let still = picture.map { (GrayImage.largestBlockDifference($0, next, block: 6) ?? 99) < 10 }
       picture = next
+      if firstLook == nil { firstLook = shown }
       guard still == true else {
         if still == false { lastChange = shown }
         stillSince = now
@@ -848,9 +876,11 @@ extension InventoryScanner {
     }
     if let clicked = strongbox.clickedAt {
       let since = { (time: TimeInterval) in String(format: "%.2f", time - clicked) }
+      // A change before the first frame looked at, while the count was checked, isn't seen.
       log(
-        "card: last changed " + (lastChange.map { since($0) + "s" } ?? "before the wait")
-          + " after the release, read at " + since(ProcessInfo.processInfo.systemUptime) + "s")
+        "card after the release: first looked at " + (firstLook.map { since($0) + "s" } ?? "-")
+          + ", last changed " + (lastChange.map { since($0) + "s" } ?? "before that")
+          + ", read at " + since(ProcessInfo.processInfo.systemUptime) + "s")
     }
     cardPicture = picture
     let (card, note) = await Task.detached(priority: .userInitiated) {
