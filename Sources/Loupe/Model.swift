@@ -102,13 +102,15 @@ final class Model: ObservableObject {
     UserDefaults.standard.string(forKey: "recordShortcut") ?? "option+shift+r"
   /// The presets compared side by side, computed only for manual-profile mode, which shows them.
   @Published var allProfiles: [(name: String, result: Potential)] = []
-  /// The characters the player said they own, for the account's farming plan. Optional: with
-  /// none, the plan counts every character.
+  /// The characters the player said they own, each with the build it's built for: the account's
+  /// farming plan and every verdict count only these. Optional: with none, both count every
+  /// character, and verdicts every build.
   @Published var ownedCharacters: [OwnedCharacter] = [] {
     didSet {
       guard ownedCharacters != oldValue else { return }
       preferences.ownedCharacters = ownedCharacters
       refreshFarmingPlan()
+      evaluate()
     }
   }
   /// The account's farming plan: nil before the first is ready. A refresh keeps the last plan on
@@ -128,6 +130,10 @@ final class Model: ObservableObject {
   private let file: URL
   /// What the last inventory scan did, step by step, for working out why one went wrong.
   var scanLogFile: URL { file.deletingLastPathComponent().appending(path: "Last scan.log") }
+  /// What the last Strongbox run did, step by step.
+  var strongboxLogFile: URL {
+    file.deletingLastPathComponent().appending(path: "Last strongbox.log")
+  }
   /// The grid pictures each scroll of the last scan was measured from: the grid area only, in
   /// grays, small.
   var scanPicturesFolder: URL {
@@ -514,6 +520,7 @@ final class Model: ObservableObject {
     let excluded = linkedID ?? pool.first { $0.identity == current.identity }?.id
     let diagnosticKey = latestDiagnosticSample
     let includeOverview = assessmentMode == .profile
+    let roles = OwnedCharacter.verdictRoles(ownedCharacters)
     let worker = Task.detached(priority: .userInitiated) {
       guard !Task.isCancelled else {
         return (
@@ -535,7 +542,7 @@ final class Model: ObservableObject {
         ? Self.profileOverview(
           current, inventory: pool, scope: scope, excluding: excluded, outcomes: outcomes) : []
       let matches = CharacterAssessment.evaluate(
-        current, inventory: pool, excluding: excluded, outcomes: outcomes)
+        current, inventory: pool, excluding: excluded, roles: roles, outcomes: outcomes)
       let verdict =
         Task.isCancelled
         ? nil

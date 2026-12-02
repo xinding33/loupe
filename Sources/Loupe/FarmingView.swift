@@ -580,7 +580,7 @@ struct OwnedCharactersEditor: View {
     VStack(alignment: .leading, spacing: 12) {
       Text("My characters").font(.title2.bold())
       Text(
-        "Optional. Tick the characters you own so the account plan counts only them. Star the ones you're building now to count them double. Loupe can't see your account; this stays on this Mac."
+        "Optional. Tick the characters you own so the account plan and every verdict count only them, each with the build you pick. Star the ones you're building now to count them double in the plan. Loupe can't see your account; this stays on this Mac."
       )
       .font(.callout).foregroundStyle(.secondary)
       HStack {

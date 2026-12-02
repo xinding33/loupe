@@ -156,18 +156,33 @@ struct VerdictTests {
     #expect(level.grade == .a)
     #expect(level.title == "Level to +4")
     #expect(level.characterID == "support")
-    #expect(level.reason == "A for a support · 0 saved Test Elemental Mastery sands")
-    // One weaker saved sands fills the pool of a lone support.
+    #expect(level.reason == "A for a support · 0 saved Test Elemental Mastery sands at A or better")
+    // A saved sands that grades below A for the support, such as one built for another role,
+    // leaves its pool open.
     let weaker = try Artifact(
       setName: "Test", slot: .sands, main: .elementalMastery, level: 20,
       substats: [
         Substat(.energyRecharge, 6.48), Substat(.def, 138.9), Substat(.hp, 298.75),
         Substat(.atk, 19.45),
       ])
-    let full = Self.verdict(sands, [Self.crit, support], inventory: [weaker])
+    let open = Self.verdict(sands, [Self.crit, support], inventory: [weaker])
+    #expect(open.standings["support.synthetic"] == .open)
+    #expect(open.title == "Level to +4")
+    #expect(
+      open.reason == "A for a support · 0 saved Test Elemental Mastery sands at A or better")
+    // One that grades A or better fills the pool of a lone support.
+    let strong = try Artifact(
+      setName: "Test", slot: .sands, main: .elementalMastery, level: 20,
+      substats: [
+        Substat(.energyRecharge, 6.48 * 5), Substat(.def, 23.15), Substat(.hp, 298.75),
+        Substat(.atk, 19.45),
+      ])
+    let full = Self.verdict(sands, [Self.crit, support], inventory: [weaker, strong])
     #expect(full.standings["support.synthetic"] == .open)
     #expect(full.kind == .fodder)
-    #expect(full.reason == "A for a support; 1 saved Test Elemental Mastery sands is enough")
+    #expect(
+      full.reason
+        == "A for a support; 1 saved Test Elemental Mastery sands at A or better is enough")
     // A B levels too, but a main-stat gap ranks above it and gives the reason.
     let low = try Artifact(
       setName: "Test", slot: .sands, main: .elementalMastery, level: 0,
@@ -178,7 +193,7 @@ struct VerdictTests {
     let b = Self.verdict(low, [support])
     #expect(b.grade == .b)
     #expect(b.title == "Level to +4")
-    #expect(b.reason == "B for a support · 0 saved Test Elemental Mastery sands")
+    #expect(b.reason == "B for a support · 0 saved Test Elemental Mastery sands at B or better")
     let em = Self.role("em", useful: [.elementalMastery])
     let gap = Self.verdict(low, [support, em])
     #expect(gap.characterID == "em")

@@ -23,9 +23,12 @@ Scars and invariants only. Anything a grep or `--help` can tell you doesn't go h
   as optional extras.
 - Character weights drafted from Genshin Optimizer or guides stay in the gitignored `local/`
   folder until a role is reviewed. `tools/weights/` only writes there.
-- Grading is advice only. Nothing but auto-press and Scan Inventory sends input to the game,
-  and both only while the game is frontmost. The scan only selects tiles and scrolls, only on
-  the shared window where nothing covers it, and stops for good on any input from the user.
+- Grading is advice only. Nothing but auto-press, Scan Inventory and Select Strongbox Fodder
+  sends input to the game, and only while the game is frontmost. The scan only selects tiles
+  and scrolls. Strongbox selection only ticks tiles, unticks them with their red −, locks
+  pieces it judges worth keeping, and scrolls; it never offers, unlocks or presses Auto Add.
+  Both act only on the shared window where nothing covers it, check every click against the
+  game, and stop for good on any input from the user; a click already pressed is still released.
 
 ## Departures from the macOS utility defaults
 

@@ -98,6 +98,13 @@ public struct OwnedCharacter: Codable, Equatable, Sendable, Identifiable {
       .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
   }
 
+  /// The roles verdicts judge pieces for: each owned character's chosen build, or every build of
+  /// every character while none are entered.
+  public static func verdictRoles(_ owned: [OwnedCharacter]) -> [CharacterRole] {
+    let roles = valid(owned).compactMap(\.role)
+    return roles.isEmpty ? CharacterRoles.all : roles
+  }
+
   /// Owned characters whose character and role are still in the dataset, once each. A role that
   /// isn't the character's falls back to the default.
   public static func valid(_ owned: [OwnedCharacter]) -> [OwnedCharacter] {
