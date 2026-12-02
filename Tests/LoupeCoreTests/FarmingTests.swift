@@ -50,6 +50,19 @@ struct FarmingTests {
     FarmingPlan.character(role, inventory: inventory).slots.first { $0.slot == slot }
   }
 
+  @Test func verdictsJudgeForOwnedCharactersChosenBuildsOrEveryone() {
+    #expect(OwnedCharacter.verdictRoles([]).count == CharacterRoles.all.count)
+    let roles = OwnedCharacter.verdictRoles([
+      OwnedCharacter(characterID: "kazuha"), OwnedCharacter(characterID: "nobody"),
+      OwnedCharacter(characterID: "kazuha"),
+    ])
+    #expect(roles.map(\.roleID) == ["kazuha.em-swirl-support"])
+    // A list with no character left in the dataset counts as none.
+    #expect(
+      OwnedCharacter.verdictRoles([OwnedCharacter(characterID: "nobody")]).count
+        == CharacterRoles.all.count)
+  }
+
   @Test func everyDomainDropsTwoSetsNoOtherDomainDoes() {
     let keys = ArtifactDomain.all.flatMap(\.sets).map(Artifact.normalizeSet)
     #expect(ArtifactDomain.all.allSatisfy { Set($0.sets).count == 2 })

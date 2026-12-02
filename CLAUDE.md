@@ -23,9 +23,12 @@ Scars and invariants only. Anything a grep or `--help` can tell you doesn't go h
   as optional extras.
 - Character weights drafted from Genshin Optimizer or guides stay in the gitignored `local/`
   folder until a role is reviewed. `tools/weights/` only writes there.
-- Grading is advice only. Nothing but auto-press and Scan Inventory sends input to the game,
-  and both only while the game is frontmost. The scan only selects tiles and scrolls, only on
-  the shared window where nothing covers it, and stops for good on any input from the user.
+- Grading is advice only. Nothing but auto-press, Scan Inventory and Select Strongbox Fodder
+  sends input to the game, and only while the game is frontmost. The scan only selects tiles
+  and scrolls. Strongbox selection only ticks tiles, unticks them with their red −, locks
+  pieces it judges worth keeping, and scrolls; it never offers, unlocks or presses Auto Add.
+  Both act only on the shared window where nothing covers it, check every click against the
+  game, and stop for good on any input from the user; a click already pressed is still released.
 
 ## Departures from the macOS utility defaults
 
@@ -35,8 +38,9 @@ Scars and invariants only. Anything a grep or `--help` can tell you doesn't go h
 - No login item. It's a tool you open to play.
 - One copy at a time, release or development: `SingleCopy` offers to quit the open one, since each
   saves its whole inventory over the shared file.
-- Capture uses `SCContentSharingPicker`, so it needs no Screen Recording grant. Only auto-press
-  needs a permission (Accessibility).
+- Capture uses `SCContentSharingPicker`, so it needs no Screen Recording grant. Only the features
+  that send input (auto-press, Scan Inventory, Select Strongbox Fodder) need a permission
+  (Accessibility).
 - `make` wraps SwiftPM with `--disable-sandbox` and in-repo cache paths so agents can run it
   inside a sandbox. `scripts/build.sh` takes the same flags through `SWIFT_BUILD_FLAGS`.
 

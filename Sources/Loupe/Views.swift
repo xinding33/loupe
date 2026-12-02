@@ -208,6 +208,7 @@ private struct Sidebar: View {
       }
       .toggleStyle(.switch).controlSize(.small)
       ScanPanel(scanner: scanner, model: model)
+      StrongboxPanel(scanner: scanner, model: model)
       Panel(title: "Overlay", systemImage: "rectangle.inset.topright.filled") {
         Toggle("Expanded", isOn: $model.overlayExpanded).toggleStyle(.switch).controlSize(.small)
         Button("Reset placement", systemImage: "arrow.uturn.backward") {
@@ -600,12 +601,40 @@ private struct ScanPanel: View {
       )
       .font(.caption).foregroundStyle(.secondary)
       .fixedSize(horizontal: false, vertical: true)
+      let running = scanner.isActive && scanner.job == .inventory
       Button(
-        scanner.isActive ? "Stop scan" : "Scan Inventory",
-        systemImage: scanner.isActive ? "stop.circle" : "play.circle"
-      ) { scanner.toggle() }
-      .disabled(!scanner.isActive && !model.enabled)
-      if !scanner.progress.isEmpty {
+        running ? "Stop scan" : "Scan Inventory",
+        systemImage: running ? "stop.circle" : "play.circle"
+      ) { scanner.toggle(.inventory) }
+      .disabled(scanner.isActive ? !running : !model.enabled)
+      if scanner.job == .inventory, !scanner.progress.isEmpty {
+        Text(scanner.progress).font(.caption).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .controlSize(.small)
+  }
+}
+
+/// Starts and stops ticking Strongbox fodder, and says how it went.
+private struct StrongboxPanel: View {
+  @ObservedObject var scanner: InventoryScanner
+  @ObservedObject var model: Model
+
+  var body: some View {
+    Panel(title: "Strongbox", systemImage: "shippingbox") {
+      Text(
+        "On the Mystic Offering screen, ticks each unlocked +0 piece Loupe calls Fodder and locks the ones worth keeping, up to 39. Choose the set and leave the list at the top first. You press Mystic Offering. Move the mouse or press a key to stop."
+      )
+      .font(.caption).foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
+      let running = scanner.isActive && scanner.job == .strongbox
+      Button(
+        running ? "Stop" : "Select Strongbox Fodder",
+        systemImage: running ? "stop.circle" : "play.circle"
+      ) { scanner.toggle(.strongbox) }
+      .disabled(scanner.isActive ? !running : !model.enabled)
+      if scanner.job == .strongbox, !scanner.progress.isEmpty {
         Text(scanner.progress).font(.caption).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
       }

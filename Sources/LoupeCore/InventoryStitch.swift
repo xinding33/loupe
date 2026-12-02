@@ -16,13 +16,16 @@ public struct InventoryStitch: Sendable {
     case other(key: String, level: Int)
     /// No card could be read for the tile.
     case unread
+    /// A tile past the part of the list the scan wants, which the app didn't take: in the
+    /// Strongbox, a levelled or locked piece, or one more than the offering holds.
+    case boundary
 
     /// What tells this card from another, whatever its roll rule. Nil when unread.
     public var key: String? {
       switch self {
       case .read(let artifact): artifact.cardKey
       case .other(let key, _): key
-      case .unread: nil
+      case .unread, .boundary: nil
       }
     }
 
@@ -30,7 +33,7 @@ public struct InventoryStitch: Sendable {
       switch self {
       case .read(let artifact): artifact.level
       case .other(_, let level): level
-      case .unread: nil
+      case .unread, .boundary: nil
       }
     }
   }
@@ -38,6 +41,8 @@ public struct InventoryStitch: Sendable {
   public enum Ending: Equatable, Sendable {
     /// Reached a piece below the minimum level.
     case belowMinimum
+    /// Reached a tile past the part of the list wanted, as the app judged it.
+    case boundary
     case endOfList
     /// The scan couldn't tell where it was.
     case lostTrack(String)
@@ -45,7 +50,7 @@ public struct InventoryStitch: Sendable {
     case stopped
 
     /// Whether every piece at or above the minimum level was read.
-    public var isComplete: Bool { self == .belowMinimum || self == .endOfList }
+    public var isComplete: Bool { self == .belowMinimum || self == .boundary || self == .endOfList }
   }
 
   public let columns: Int
@@ -104,10 +109,14 @@ public struct InventoryStitch: Sendable {
 
   /// Adds the next tile's card, in list order. `label` is the level read under the tile, if
   /// any. A card below the minimum ends the scan there, unless the label read a level at or
-  /// above it: then one of the two is misread, and the tile is left unread. Returns whether the
-  /// scan goes on.
+  /// above it: then one of the two is misread, and the tile is left unread. A boundary ends it
+  /// without being added. Returns whether the scan goes on.
   @discardableResult public mutating func add(_ card: Card, label: Int? = nil) -> Bool {
     guard ending == nil else { return false }
+    if card == .boundary {
+      ending = .boundary
+      return false
+    }
     if let level = card.level, level < minimumLevel {
       guard let label, label >= minimumLevel else {
         ending = .belowMinimum
@@ -156,13 +165,29 @@ public struct InventoryStitch: Sendable {
 @MainActor public protocol InventoryStitchGame: AnyObject {
   /// The grid as it shows now, once still. Nil when it can't be found.
   func screen() async throws -> InventoryStitch.Screen?
-  /// Clicks each tile in turn and returns its card, in the same order.
+  /// Clicks each tile in turn and returns its card, in the same order: tiles not read yet, to
+  /// add to the list.
   func read(_ tiles: [InventoryStitch.Tile]) async throws -> [InventoryStitch.Card]
+  /// Clicks tiles to tell where the list is after a scroll. They may have been read already,
+  /// so this mustn't change them.
+  func look(_ tiles: [InventoryStitch.Tile]) async throws -> [InventoryStitch.Card]
+  /// The app wants nothing more, as a full Strongbox offering: the scan ends before it scrolls
+  /// or clicks again.
+  var done: Bool { get }
   /// Turns the wheel `lines` lines, positive as `CGEvent` counts up, and returns whether the
   /// grid moved.
   func scroll(_ lines: Int) async throws -> Bool
   func pause(_ seconds: Double) async throws
   func log(_ line: String)
+}
+
+extension InventoryStitchGame {
+  /// Where clicking a tile changes nothing, as in Inventory, looking is reading.
+  public func look(_ tiles: [InventoryStitch.Tile]) async throws -> [InventoryStitch.Card] {
+    try await read(tiles)
+  }
+
+  public var done: Bool { false }
 }
 
 extension InventoryStitch {
@@ -281,6 +306,10 @@ extension InventoryStitch {
     var linesPerRow = guessedLinesPerRow
     var idle = 0
     while result!.ending == nil {
+      if game.done {
+        result!.finish(.boundary)
+        return
+      }
       // Scroll so the screen's last rows come to the top, leaving rows already read on screen
       // to find the place by.
       let rows = max(1, screen.rows.count - 2)
@@ -407,7 +436,7 @@ extension InventoryStitch {
     var clicked = 0
     while clicked < tiles.count {
       let batch = min(clicked == 0 ? 3 : 1, tiles.count - clicked)
-      let cards = try await game.read(Array(tiles[clicked..<(clicked + batch)]))
+      let cards = try await game.look(Array(tiles[clicked..<(clicked + batch)]))
       for (offset, card) in cards.enumerated() { seen[clicked + offset] = card }
       clicked += batch
       let fits = nearby.filter { agreeing($0) != nil }
@@ -417,7 +446,7 @@ extension InventoryStitch {
       if fits.isEmpty { break }
     }
     if clicked < tiles.count {
-      let rest = try await game.read(Array(tiles[clicked...]))
+      let rest = try await game.look(Array(tiles[clicked...]))
       for (offset, card) in rest.enumerated() { seen[clicked + offset] = card }
     }
     return stitch.place(seen.map { $0 ?? .unread }, near: expected)
@@ -461,6 +490,12 @@ extension InventoryStitch {
   ) async throws -> RowOutcome {
     let tiles = row.filter { !$0.vacant }
     let cards = try await game.read(tiles)
+    // A tile the app didn't take ends the list there, vacant tiles or not.
+    if cards.contains(.boundary) {
+      for (tile, card) in zip(tiles, cards) {
+        guard result!.add(card, label: tile.label) else { return .ended }
+      }
+    }
     let ends = tiles.count < row.count
     if ends {
       let filledFromLeft = row.drop { !$0.vacant }.allSatisfy(\.vacant)

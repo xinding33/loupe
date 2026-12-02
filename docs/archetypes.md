@@ -286,8 +286,9 @@ disagreements.
 - Differences within an archetype, such as one HP crit character valuing ER more than another.
   Scores use one point per scored roll, as for the reviewed roles. A build can change its main
   stats, not its scored stats.
-- Which of a character's builds you actually play. Every listed build counts, so verdicts
-  are more generous than with the 15 reviewed roles alone. Check verdict defaults on a scanned
+- Which of a character's builds you actually play, unless you enter your characters under
+  My characters: then only their chosen builds count. Otherwise every listed build counts, so
+  verdicts are more generous than with the 15 reviewed roles alone. Check verdict defaults on a scanned
   inventory before relying on Fodder.
 
 Verdicts on 1,500 random domain drops per row, with no saved inventory:

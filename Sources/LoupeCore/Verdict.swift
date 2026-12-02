@@ -103,7 +103,8 @@ public struct VerdictPolicy: Sendable {
 ///   Main-stat-only fits level while the pool has room. Supports, roles without both crit
 ///   stats, mostly need their main stat, and a flower suits nearly every support, so a support's
 ///   grade levels a flower or plume only at S. A support's A or B levels a sands, goblet or
-///   circlet one checkpoint while few of that main stat are saved, like a main-stat-only fit.
+///   circlet one checkpoint while few saved pieces of that main stat grade as well for it: saved
+///   pieces built for another role, such as crit goblets for an HP healer, don't fill its pool.
 /// - Finished: S and A are kept. B, or A or B for a support, is kept while it ranks among the
 ///   saved pieces a role can use and reviewed when nothing is saved. A C sands, goblet or circlet
 ///   is reviewed only when that pool is thin but not empty; other C pieces and D are fodder.
@@ -255,7 +256,7 @@ public enum VerdictEngine {
       ? nil
       : strongest(
         open.filter {
-          $0.isSupport && ($0.grade == .a || $0.grade == .b) && $0.saved.count < $0.backups
+          $0.isSupport && ($0.grade == .a || $0.grade == .b) && $0.rivals < $0.backups
         })
     // Any C role whose saved pool of sands, goblets or circlets is thin can rescue the piece;
     // supports only once it is finished, since their grade levels only at S. Every flower and
@@ -312,7 +313,7 @@ public enum VerdictEngine {
         reason = "\(grade) for a support; supports level \(artifact.slot.plural) only at S"
       default:
         reason =
-          "\(grade) for a support; \(best.count(best.saved.count)) \(best.saved.count == 1 ? "is" : "are") enough"
+          "\(grade) for a support; \(best.rivalCount) \(best.rivals == 1 ? "is" : "are") enough"
       }
       return Verdict(kind: .fodder, role: best, reason: reason)
     }()
@@ -355,7 +356,7 @@ public enum VerdictEngine {
     let forSupport = { (role: RoleContext) in
       Verdict(
         kind: .level, targetLevel: next, role: role,
-        reason: "\(role.label) for a support · \(role.count(role.saved.count))")
+        reason: "\(role.label) for a support · \(role.rivalCount)")
     }
     // S, then A, then a main-stat gap, then B. A damage role's letter leads a support's.
     switch leading?.grade {
@@ -517,6 +518,21 @@ struct RoleContext {
 
   /// "1 saved HP flower", "0 saved HP flowers".
   func count(_ count: Int) -> String { "\(count) saved \(count == 1 ? single : kind)" }
+
+  /// Saved pieces that grade at least as well for this role as this piece does. All of them when
+  /// the piece has no grade, or one below C.
+  var rivals: Int {
+    guard let grade, let rarity,
+      let bar = RollGrade.cutoffs(rarity, profile: profile).first(where: { $0.tier == grade })
+    else { return saved.count }
+    return saved.filter { Double($0) >= bar.minimum - 1e-6 }.count
+  }
+
+  /// "1 saved HP% sands at A or better", or `count` without a grade to compare with.
+  var rivalCount: String {
+    guard let grade, grade != .d, rarity != nil else { return count(saved.count) }
+    return count(rivals) + " at " + grade.atOrAbove
+  }
 
   /// A role without both crit stats: a healer, shield, buffer, Energy or reaction support.
   var isSupport: Bool {

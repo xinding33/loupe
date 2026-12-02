@@ -32,6 +32,7 @@ struct ScanReport: Equatable {
   static func describe(_ ending: InventoryStitch.Ending, endSeen: Bool) -> String {
     switch ending {
     case .belowMinimum: "Stopped at the first +0 piece."
+    case .boundary: "Stopped at the end of the pieces sought."
     case .endOfList where endSeen: "Reached the end of the list."
     case .endOfList:
       "Stopped where the list stopped scrolling, with no empty tile to show its end. If more pieces follow, scan again."
@@ -41,8 +42,9 @@ struct ScanReport: Equatable {
   }
 }
 
-/// Clicks through the game's Inventory grid, reading and saving each card. The only part of
-/// Loupe besides auto-press that sends input to the game.
+/// Clicks through a grid of artifacts in the game: the Inventory, reading and saving each card,
+/// or the Strongbox's Mystic Offering, ticking Fodder (`StrongboxScan.swift`). With auto-press,
+/// the only parts of Loupe that send input to the game, and only one of the two runs at a time.
 ///
 /// It clicks and scrolls only while the shared game window is frontmost and the point is on
 /// it, not covered by another window. It stops for good on any key, click, scroll or mouse move
@@ -52,34 +54,45 @@ struct ScanReport: Equatable {
 @MainActor
 final class InventoryScanner: ObservableObject {
   enum State: Equatable { case idle, waiting, running }
+  enum Job: Equatable { case inventory, strongbox }
 
   /// Marks the events Loupe posts, so the input monitor can tell them from the user's.
   nonisolated static let marker: Int64 = 0x4C4F_5550
 
   @Published private(set) var state = State.idle
-  @Published private(set) var progress = ""
+  /// What the current or last run does.
+  @Published private(set) var job = Job.inventory
+  @Published var progress = ""
 
-  private let model: Model
+  let model: Model
   private var task: Task<Void, Never>?
   private var monitors: [Any] = []
+  /// Watches for another app coming to the front, which ends the run even if the game comes
+  /// straight back.
+  private var activation: NSObjectProtocol?
   /// The capture session the scan reads from.
   private var session: UUID?
   /// Why the user's input stopped the scan, once it has.
-  private var interruption: String?
+  var interruption: String?
   /// The game window, and the game, the scan posts to.
-  private var context: ScanContext?
+  var context: ScanContext?
   /// The grid's columns and row spacing, from the first screen.
-  private var known: InventoryGrid?
+  var known: InventoryGrid?
   /// The part of the window the list scrolls in, for telling whether it moved.
   private var view: ScanView?
-  /// The left edge of the card beside the grid, the bottom of the bar above the grid, and the
-  /// top of the bar under it.
+  /// The right edge of the grid's text: in Inventory, the left edge of the card beside it. The
+  /// bottom of the bar above the grid, and the top of the bar under it.
   private var cardLeft = 0.0
   private var header = 0.0
   private var footer = 1.0
   /// The card panel, and the card it shows as of the last frame looked at.
-  private var cardView: CardView?
-  private var cardPicture: GrayImage?
+  var cardView: CardView?
+  var cardPicture: GrayImage?
+  /// What a Strongbox run keeps track of.
+  var strongbox = StrongboxState()
+  /// Cards Strongbox runs locked since launch, passed over when met again: locking doesn't move
+  /// a piece until Mystic Offering is opened again.
+  var strongboxLocked: Set<String> = []
   /// Tiles whose card was read so far, for the progress line.
   private var tilesRead = 0
   /// Where and when Loupe last moved the pointer, to tell its own move from the user's.
@@ -97,22 +110,27 @@ final class InventoryScanner: ObservableObject {
 
   var isActive: Bool { state != .idle }
 
-  func toggle() {
-    if isActive { stop("Scan stopped.") } else { start() }
+  /// Starts `job`, or stops whatever is running.
+  func toggle(_ job: Job = .inventory) {
+    if isActive { stop("Stopped.") } else { start(job) }
   }
 
-  func start() {
+  func start(_ job: Job = .inventory) {
     guard state == .idle else { return }
+    self.job = job
     guard model.enabled, model.capture.isCapturing, let windowID = model.capture.selectedWindowID
     else {
-      report("Choose the game window first, then scan.")
+      report(
+        job == .inventory
+          ? "Choose the game window first, then scan."
+          : "Choose the game window first, then select.")
       return
     }
     guard AXIsProcessTrusted() else {
       // The value of kAXTrustedCheckOptionPrompt, which Swift 6 won't read: a global var.
       _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
       report(
-        "Scanning clicks in the game, so it needs Accessibility access. Allow Loupe, then scan again."
+        "This clicks in the game, so it needs Accessibility access. Allow Loupe, then try again."
       )
       return
     }
@@ -122,7 +140,10 @@ final class InventoryScanner: ObservableObject {
     }
     interruption = nil
     state = .waiting
-    progress = "Switch to the game's Inventory. The scan starts once the game is in front."
+    progress =
+      job == .inventory
+      ? "Switch to the game's Inventory. The scan starts once the game is in front."
+      : "Switch to the game's Mystic Offering. Loupe starts once the game is in front."
     task = Task { [weak self] in await self?.run(windowID: windowID, target: owner) }
   }
 
@@ -132,7 +153,7 @@ final class InventoryScanner: ObservableObject {
     task?.cancel()
   }
 
-  private func report(_ message: String) {
+  func report(_ message: String) {
     progress = message
     model.banner?(message)
   }
@@ -148,7 +169,7 @@ final class InventoryScanner: ObservableObject {
       task = nil
     }
     guard await waitForGame(target) else {
-      progress = interruption ?? "The game didn't come to the front, so the scan didn't start."
+      progress = interruption ?? "The game didn't come to the front, so nothing started."
       return
     }
     state = .running
@@ -160,8 +181,12 @@ final class InventoryScanner: ObservableObject {
     self.session = session
     // The scan reads its own frames, faster than the live reader, which pauses meanwhile.
     model.capture.setScanning(true)
-    installMonitor()
+    installMonitor(watching: target)
     model.beginScan()
+    if job == .strongbox {
+      await runStrongbox(windowID: windowID, target: target)
+      return
+    }
     model.banner?("Scanning Inventory. Move the mouse to stop.")
     progress = "Scanning. Move the mouse or press a key to stop."
     guard let first = await firstScreen() else {
@@ -170,25 +195,7 @@ final class InventoryScanner: ObservableObject {
         "Couldn't find the Inventory grid. Open Inventory with an artifact selected, then scan.")
       return
     }
-    context = ScanContext(windowID: windowID, target: target)
-    known = first.grid
-    view = first.view
-    cardLeft = first.cardLeft
-    header = first.header
-    footer = first.footer
-    cardView = first.card
-    cardPicture = first.cardPicture
-    tilesRead = 0
-    scanStart = ProcessInfo.processInfo.systemUptime
-    scrolls = 0
-    try? FileManager.default.removeItem(at: model.scanPicturesFolder)
-    try? FileManager.default.createDirectory(
-      at: model.scanPicturesFolder, withIntermediateDirectories: true)
-    scanLog = [
-      "grid \(first.grid.columns.count)x\(first.grid.rows.count) row pitch "
-        + format(first.grid.rowPitch) + " header " + format(first.header) + " footer "
-        + format(first.footer)
-    ]
+    prepare(first, windowID: windowID, target: target)
     // Every levelled piece: the list is sorted by level, so the first +0 ends it.
     let (stitch, error) = await InventoryStitch.scan(self, minimumLevel: 1)
     let failure: String? =
@@ -198,8 +205,7 @@ final class InventoryScanner: ObservableObject {
       "end \(stitch.ending.map { ScanReport.describe($0, endSeen: stitch.endSeen) } ?? "-") read "
         + "\(stitch.artifacts.count) passed \(stitch.others) missed \(stitch.missed) "
         + "covered \(stitch.coveredLevels.sorted())" + (failure.map { " (\($0))" } ?? ""))
-    try? scanLog.joined(separator: "\n").appending("\n").write(
-      to: model.scanLogFile, atomically: true, encoding: .utf8)
+    saveLog(to: model.scanLogFile)
     let summary = model.lastScan?.summary ?? ""
     // The user's own stop says why better than the error it caused.
     if let reason = interruption ?? failure, stitch.ending == .stopped {
@@ -211,22 +217,56 @@ final class InventoryScanner: ObservableObject {
     }
   }
 
+  /// Sets the run up on its first screen.
+  func prepare(_ first: FirstScreen, windowID: CGWindowID, target: AutoPressTarget) {
+    context = ScanContext(windowID: windowID, target: target)
+    known = first.grid
+    view = first.view
+    cardLeft = first.cardLeft
+    header = first.header
+    footer = first.footer
+    cardView = first.card
+    cardPicture = first.cardPicture
+    tilesRead = 0
+    scanStart = ProcessInfo.processInfo.systemUptime
+    scrolls = 0
+    // The pictures are the Inventory scan's evidence; a Strongbox run leaves them alone.
+    if job == .inventory {
+      try? FileManager.default.removeItem(at: model.scanPicturesFolder)
+      try? FileManager.default.createDirectory(
+        at: model.scanPicturesFolder, withIntermediateDirectories: true)
+    }
+    scanLog = [
+      "grid \(first.grid.columns.count)x\(first.grid.rows.count) row pitch "
+        + format(first.grid.rowPitch) + " header " + format(first.header) + " footer "
+        + format(first.footer)
+    ]
+  }
+
+  /// Saves the run's steps beside the inventory.
+  func saveLog(to file: URL) {
+    try? scanLog.joined(separator: "\n").appending("\n").write(
+      to: file, atomically: true, encoding: .utf8)
+  }
+
   /// A grid picture, as a PGM file anything can open.
   private func save(_ picture: GrayImage, as name: String) {
+    guard job == .inventory else { return }
     var data = Data("P5\n\(picture.width) \(picture.height)\n255\n".utf8)
     data.append(contentsOf: picture.pixels)
     try? data.write(to: model.scanPicturesFolder.appending(path: name + ".pgm"))
   }
 
-  private func format(_ value: Double?) -> String {
+  func format(_ value: Double?) -> String {
     value.map { String(format: "%.4f", $0) } ?? "none"
   }
 
-  private func describe(_ card: InventoryStitch.Card?) -> String {
+  func describe(_ card: InventoryStitch.Card?) -> String {
     switch card {
     case .read(let artifact): "\(artifact.rarity)* +\(artifact.level) \(artifact.slot.rawValue)"
     case .other(_, let level): "low rarity +\(level)"
     case .unread: "unread"
+    case .boundary: "past the part wanted"
     case nil: "unchanged"
     }
   }
@@ -249,7 +289,7 @@ final class InventoryScanner: ObservableObject {
   }
 
   /// Throws once the reader stops sharing the game window the scan started on.
-  private func checkSharing() throws {
+  func checkSharing() throws {
     guard model.enabled, model.capture.isCapturing, model.capture.sessionID == session else {
       throw InputError.captureStopped
     }
@@ -313,11 +353,11 @@ final class InventoryScanner: ObservableObject {
   /// which means the stars were miscounted. A card that doesn't parse at the level read on it is
   /// tried at `label`, the level read under its tile: the substats' rolls must fit that level,
   /// so a misread digit can't pass for a level the card doesn't have.
-  nonisolated static func read(_ image: CGImage, label: Int? = nil) -> (
-    card: InventoryStitch.Card, note: String
-  ) {
+  nonisolated static func read(_ image: CGImage, label: Int? = nil, cardWidth: Double? = nil)
+    -> (card: InventoryStitch.Card, note: String)
+  {
     let reading: CardReading
-    do { reading = try CardOCR.readInventory(image) } catch {
+    do { reading = try CardOCR.readInventory(image, cardWidth: cardWidth) } catch {
       return (.unread, error.localizedDescription)
     }
     // The card's lines up to its set name, for the log when it fails. Lines further down can
@@ -346,23 +386,46 @@ final class InventoryScanner: ObservableObject {
 
   // MARK: Reading the grid
 
-  /// The first screen: where the card starts, so labels right of it aren't taken as tiles,
-  /// where the bar above the grid ends, and where the bar under it starts.
-  private func firstScreen() async -> (
-    grid: InventoryGrid, view: ScanView, cardLeft: Double, header: Double, footer: Double,
-    card: CardView, cardPicture: GrayImage?
-  )? {
+  /// What the first screen shows: the grid, where the text of the grid ends, so labels right of
+  /// it aren't taken as tiles, where the bar above the grid ends, where the bar under it starts,
+  /// and the card panel.
+  struct FirstScreen {
+    let grid: InventoryGrid
+    let view: ScanView
+    let cardLeft: Double
+    let header: Double
+    let footer: Double
+    let card: CardView
+    let cardPicture: GrayImage?
+    /// The labels read on it, for finding what else is there.
+    let labels: [GridLabel]
+  }
+
+  /// The first Inventory screen. Its card starts where the grid's text ends.
+  private func firstScreen() async -> FirstScreen? {
     guard let image = await model.capture.nextFrame(),
-      let left = await Task.detached(operation: { GridReader.cardLeft(in: image) }).value,
+      let left = await Task.detached(operation: { GridReader.cardLeft(in: image) }).value
+    else { return nil }
+    // Without the bar above, a row cut off under it could pass for whole, and a click on it land
+    // on the bar. Without the bar below, its pale buttons could pass for a row's strips, and
+    // their tiles for the end of the list.
+    return await firstScreen(
+      left: left, card: CardView(left: left), header: GridReader.header, footer: GridReader.footer)
+  }
+
+  /// The first screen, with the grid's text left of `left`, and the bars above and below it
+  /// found from its labels.
+  func firstScreen(
+    left: Double, card: CardView, header findHeader: ([GridLabel]) -> Double?,
+    footer findFooter: ([GridLabel]) -> Double?
+  ) async -> FirstScreen? {
+    guard let image = await model.capture.nextFrame(),
       let second = await model.capture.nextFrame()
     else { return nil }
     let labels = await Task.detached {
       GridReader.labels(in: image, left: left) + GridReader.labels(in: second, left: left)
     }.value
-    // Without the bar above, a row cut off under it could pass for whole, and a click on it land
-    // on the bar. Without the bar below, its pale buttons could pass for a row's strips, and
-    // their tiles for the end of the list.
-    guard let header = GridReader.header(labels), let footer = GridReader.footer(labels),
+    guard let header = findHeader(labels), let footer = findFooter(labels),
       let lattice = InventoryGrid.detect(labels)
     else { return nil }
     // Rows whose labels weren't read, from the strips under them.
@@ -370,8 +433,9 @@ final class InventoryScanner: ObservableObject {
     let found = InventoryGrid.detect(labels, known: lattice, strips: strips) ?? lattice
     guard found.rows.count >= 2, let view = ScanView(found, below: header, strips: strips)
     else { return nil }
-    let card = CardView(left: left)
-    return (found, view, left, header, footer, card, card.picture(of: second))
+    return FirstScreen(
+      grid: found, view: view, cardLeft: left, header: header, footer: footer, card: card,
+      cardPicture: card.picture(of: second), labels: labels)
   }
 
   /// The grid's picture once it holds still: two frames in a row with nothing moved, and the
@@ -408,12 +472,12 @@ final class InventoryScanner: ObservableObject {
 
   // MARK: Input
 
-  private struct ScanContext {
+  struct ScanContext {
     let windowID: CGWindowID
     let target: AutoPressTarget
   }
 
-  private enum InputError: LocalizedError {
+  enum InputError: LocalizedError {
     case notInFront, windowGone, captureStopped
     case covered(String)
     case interrupted
@@ -422,7 +486,7 @@ final class InventoryScanner: ObservableObject {
       case .notInFront: "Stopped: the game left the front."
       case .windowGone: "Stopped: the game window is gone."
       case .captureStopped: "Stopped: the reader stopped sharing the game window."
-      case .covered(let owner): "Stopped: \(owner) covers the Inventory grid."
+      case .covered(let owner): "Stopped: \(owner) covers the game where Loupe was to click."
       case .interrupted: "Stopped."
       }
     }
@@ -445,8 +509,8 @@ final class InventoryScanner: ObservableObject {
     return screen
   }
 
-  /// Clicks a tile. Returns when the button went down.
-  private func click(_ point: CGPoint, _ context: ScanContext) async throws -> TimeInterval {
+  /// Clicks a point in the window. Returns when the button went down.
+  func click(_ point: CGPoint, _ context: ScanContext) async throws -> TimeInterval {
     post(.mouseMoved, at: try target(point, context))
     try? await Task.sleep(for: .milliseconds(60))
     // The window may have moved while waiting, so press where the check just passed.
@@ -493,9 +557,20 @@ final class InventoryScanner: ObservableObject {
     lastPosted = (point, ProcessInfo.processInfo.systemUptime)
   }
 
-  /// Watches input to other apps, and to Loupe, which a global monitor doesn't see.
-  private func installMonitor() {
+  /// Watches input to other apps, and to Loupe, which a global monitor doesn't see, and any
+  /// other app than `target` coming to the front.
+  private func installMonitor(watching target: AutoPressTarget) {
     removeMonitor()
+    activation = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+      let pid = app?.processIdentifier
+      MainActor.assumeIsolated {
+        guard let self, self.state == .running, pid != target.pid else { return }
+        self.stop("Stopped: the game left the front.")
+      }
+    }
     // Releases too: a button or key held down before the scan started ends it when let go.
     let events: NSEvent.EventTypeMask = [
       .keyDown, .keyUp, .flagsChanged, .leftMouseDown, .leftMouseUp, .rightMouseDown,
@@ -522,6 +597,8 @@ final class InventoryScanner: ObservableObject {
   private func removeMonitor() {
     for monitor in monitors { NSEvent.removeMonitor(monitor) }
     monitors = []
+    if let activation { NSWorkspace.shared.notificationCenter.removeObserver(activation) }
+    activation = nil
   }
 
   /// Stops on anything the user does. Only Loupe's marked events pass, and a pointer move that
@@ -624,7 +701,9 @@ extension InventoryScanner: InventoryStitchGame {
         grid.columns.indices.map { column in
           InventoryStitch.Tile(
             point: grid.tile(row: row, column: column), label: grid.rows[row].levels[column],
-            vacant: grid.rows[row].vacant[column])
+            // In the Strongbox the walk stops at the locked pieces, before any vacant tile, so a
+            // tile is never taken for vacant there: each row is read once and only once.
+            vacant: job == .inventory && grid.rows[row].vacant[column])
         }
       })
   }
@@ -637,6 +716,7 @@ extension InventoryScanner: InventoryStitchGame {
   func read(_ tiles: [InventoryStitch.Tile]) async throws -> [InventoryStitch.Card] {
     guard let context else { throw InputError.interrupted }
     try checkSharing()
+    if job == .strongbox { return try await strongboxRead(tiles, context) }
     var shots: [Shot] = []
     for tile in tiles { shots.append(try await shot(tile.point, label: tile.label, context)) }
     var cards: [InventoryStitch.Card?] = []
@@ -674,11 +754,19 @@ extension InventoryScanner: InventoryStitchGame {
     return cards.map { $0 ?? .unread }
   }
 
+  func look(_ tiles: [InventoryStitch.Tile]) async throws -> [InventoryStitch.Card] {
+    guard job == .strongbox else { return try await read(tiles) }
+    guard let context else { throw InputError.interrupted }
+    try checkSharing()
+    return try await strongboxLook(tiles, context)
+  }
+
   /// Turns the wheel over the grid and tells whether the grid moved, from pictures taken just
   /// before and once it holds still: on a still grid only a tile's pulsing highlight changes.
   func scroll(_ lines: Int) async throws -> Bool {
     guard let context, let view else { throw InputError.interrupted }
     try checkSharing()
+    try await settleHint()
     let before = try await picture(at: view.center, view: view, context)
     try await scroll(lines, at: view.center, context)
     guard let after = await settled(view)?.picture else { return false }
@@ -774,6 +862,10 @@ struct CardView {
   /// The card whose slot line starts just right of `left`.
   init(left: Double) {
     area = CGRect(x: left, y: 0.14, width: min(0.36, 0.99 - left), height: 0.74)
+  }
+
+  init(area: CGRect) {
+    self.area = area
   }
 
   func picture(of image: CGImage) -> GrayImage? {
@@ -948,7 +1040,7 @@ enum GridReader {
   }
 
   /// Text in `image`, with bounds from its top left, 0 to 1.
-  private static func recognize(_ image: CGImage) -> [GridLabel] {
+  static func recognize(_ image: CGImage) -> [GridLabel] {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.recognitionLanguages = ["en-US"]

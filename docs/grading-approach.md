@@ -256,7 +256,9 @@ thin pool of them soon fills with better pieces.
 better, but there is no ownership filter and a flower suits all of them. The
 owner decided against one on 2026-11-23: they want to keep good pieces for
 characters they may own later, and with only 12 archetypes it would remove
-few roles.
+few roles. Since 2026-12-01 there is an optional one: once characters are
+entered under My characters, verdicts count only those, each with its chosen
+build; with none entered, every build of every character still counts.
 Granting S and A a straight Level to +20 for any role would have sent 43% of
 new flowers to +20. A first draft that let supports' A and B count leveled 96%
 of flowers to at least +4. So:
@@ -266,7 +268,9 @@ of flowers to at least +4. So:
   A finished support A or B follows the B rule.
 - Since 2026-11-24 a support's A or B levels a sands, goblet or circlet one
   checkpoint while fewer of that main stat are saved than its group can use,
-  like a main-stat-only fit. Supports mostly need the main stat, and those
+  like a main-stat-only fit. Since 2026-12-01 only saved pieces that grade at
+  least as well for the support count, so crit goblets saved for a damage
+  dealer don't fill a healer's pool. Supports mostly need the main stat, and those
   slots have many main stats. Once the pool is full, only S levels. A support's
   A ranks above a main-stat-only fit and its B below, after a damage role's B.
 

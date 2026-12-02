@@ -48,6 +48,13 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
   /// Pieces whose tile is judged vacant the first time a screen shows it.
   var falseVacant: Set<Int> = []
   private(set) var ghostClicks = 0
+  /// Pieces from this one on are past the part of the list wanted, as a Strongbox's locked ones.
+  var boundary: Int?
+  /// Wants nothing more once this many pieces are read.
+  var doneAfter: Int?
+  var done: Bool { doneAfter.map { reads.count >= $0 } ?? false }
+  /// Pieces clicked to find the place, and those read to add.
+  private(set) var looks: [Int] = []
   /// Scales each scroll down, from 1 up, to vary how far the wheel goes.
   var jitter: ((Int) -> Double)?
   private(set) var scrollsDown = 0
@@ -99,6 +106,7 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
         Double(row) >= position - 1e-9 && Double(row + 1) <= position + Self.visible + 1e-9)
       let index = row * Self.columns + Int(tile.point.x)
       reads.append(index)
+      if let boundary, index >= boundary { return .boundary }
       if unreadable.contains(index) { return .unread }
       let piece = pieces[index]
       if lowRarity.contains(index) {
@@ -106,6 +114,14 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
       }
       return .read(piece)
     }
+  }
+
+  func look(_ tiles: [InventoryStitch.Tile]) async throws -> [InventoryStitch.Card] {
+    let before = reads.count
+    let cards = try await read(tiles)
+    looks += reads[before...]
+    reads.removeLast(reads.count - before)
+    return cards
   }
 
   func scroll(_ lines: Int) async throws -> Bool {
@@ -143,11 +159,53 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
     #expect(stitch.ending == .belowMinimum)
     #expect(stitch.artifacts == Array(pieces.prefix(71)))
     #expect(stitch.coveredLevels == Set(1...20))
-    // Each screen after the first clicks three tiles it read before to find its place; the
+    // Each screen after the first looks at three tiles it read before to find its place; the
     // first +0 is clicked but not kept.
     let screens = game.lines.filter { $0.hasPrefix("first row shown") }.count
-    #expect(game.reads.count - stitch.cards.count == 3 * screens + 1)
+    #expect(game.reads.count - stitch.cards.count == 1)
+    #expect(game.looks.count == 3 * screens)
   }
+}
+
+@MainActor @Test func aBoundaryEndsTheScanAndFindingThePlaceOnlyLooks() async throws {
+  // The Strongbox's +0 pieces, then locked ones.
+  let pieces = try (0..<100).map { try piece($0, level: 0) }
+  let game = Game(pieces)
+  game.boundary = 70
+  let (stitch, error) = await InventoryStitch.scan(game, minimumLevel: 0)
+  #expect(error == nil)
+  #expect(stitch.ending == .boundary)
+  #expect(stitch.ending?.isComplete == true)
+  #expect(stitch.artifacts == Array(pieces.prefix(70)))
+  // Every piece before the boundary is read once; the tiles clicked to find the place after a
+  // scroll are only looked at.
+  #expect(game.reads.filter { $0 < 70 } == Array(0..<70))
+  #expect(!game.looks.isEmpty)
+  #expect(game.looks.allSatisfy { $0 < 70 })
+}
+
+@MainActor @Test func aGameThatWantsNoMoreEndsTheScanBeforeItScrolls() async throws {
+  let pieces = try (0..<100).map { try piece($0, level: 0) }
+  let game = Game(pieces)
+  // Full once the first screen's whole rows are read.
+  game.doneAfter = 5 * Game.columns
+  let (stitch, error) = await InventoryStitch.scan(game, minimumLevel: 0)
+  #expect(error == nil)
+  #expect(stitch.ending == .boundary)
+  #expect(stitch.artifacts == Array(pieces.prefix(5 * Game.columns)))
+  #expect(game.looks.isEmpty)
+  #expect(game.scrollsDown == 1)  // only the probe for which way is down
+}
+
+@MainActor @Test func aBoundaryInARowWithVacantTilesStillEndsTheScan() async throws {
+  // The last row is short, so it has vacant tiles; the boundary falls inside it.
+  let pieces = try (0..<20).map { try piece($0, level: 0) }
+  let game = Game(pieces)
+  game.boundary = 18
+  let (stitch, error) = await InventoryStitch.scan(game, minimumLevel: 0)
+  #expect(error == nil)
+  #expect(stitch.ending == .boundary)
+  #expect(stitch.artifacts == Array(pieces.prefix(18)))
 }
 
 @MainActor @Test func identicalCardsInDifferentTilesAreSeparatePieces() async throws {

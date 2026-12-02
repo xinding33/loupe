@@ -66,7 +66,14 @@ enum CardOCR {
     return nil
   }
 
-  static func readInventory(_ image: CGImage, diagnostics: DiagnosticOCRTrace? = nil) throws
+  /// `cardWidth`, in multiples of the window's height, is how far right of the slot line the card
+  /// reaches: the Strongbox draws its card beside text of its own. Text past it is left out, and
+  /// should Vision read a card line as one with text beside the card, running over its edge, the
+  /// card is read again from the window cut off there, since leaving that line out could drop a
+  /// substat.
+  static func readInventory(
+    _ image: CGImage, diagnostics: DiagnosticOCRTrace? = nil, cardWidth: Double? = nil
+  ) throws
     -> CardReading
   {
     let request = VNRecognizeTextRequest()
@@ -93,13 +100,30 @@ enum CardOCR {
         "Open one artifact card in Inventory or on a character's Artifacts screen. Comparison screens are not supported yet."
       )
     }
+    let end =
+      cardWidth.map {
+        anchor.boundingBox.minX + $0 * Double(image.height) / Double(image.width)
+      } ?? 1
+    let left = max(0, anchor.boundingBox.minX - 0.025)
+    // Down to the set line and its bonuses, which sit within 0.45 of the slot line.
+    let overruns = observations.contains {
+      $0.boundingBox.minX >= left && $0.boundingBox.minX < end && $0.boundingBox.maxX > end
+        && $0.boundingBox.midY < anchor.boundingBox.minY
+        && $0.boundingBox.midY > anchor.boundingBox.minY - 0.45
+    }
+    if overruns {
+      let width = Int((end * Double(image.width)).rounded(.down))
+      guard width > 0,
+        let crop = image.cropping(to: CGRect(x: 0, y: 0, width: width, height: image.height))
+      else { throw ArtifactError("Waiting for a clear card.") }
+      return try readInventory(crop, diagnostics: diagnostics)
+    }
     if text(anchor)?.contains("/") == true {
       throw ArtifactError("Waiting for a readable Enhance title and stat table.")
     }
-    let left = max(0, anchor.boundingBox.minX - 0.025)
     let right = min(1, left + 0.36)
     let card = observations.filter {
-      $0.boundingBox.minX >= left && $0.boundingBox.midX < right
+      $0.boundingBox.minX >= left && $0.boundingBox.midX < right && $0.boundingBox.minX < end
         && $0.boundingBox.minY <= anchor.boundingBox.maxY + 0.08
     }.sorted { $0.boundingBox.midY > $1.boundingBox.midY }
     if let diagnostics { recordInventoryCrop(image, card: card, trace: diagnostics) }
@@ -136,10 +160,12 @@ enum CardOCR {
       lines = (lines + [level]).sorted { $0.bounds.midY > $1.bounds.midY }
       secondPass = level.bounds
     }
+    // The main stat's value is the first number under the slot line. Vision can read the row of
+    // stars below it as a number too, such as "1", so the last number above the level isn't it.
     guard
       let level = lines.first(where: isLevel)?.bounds,
-      let mainValue = lines.last(where: {
-        $0.bounds.minY > level.maxY
+      let mainValue = lines.first(where: {
+        $0.bounds.minY > level.maxY && $0.bounds.midY < anchor.boundingBox.minY
           && $0.text.range(of: #"^\d[\d,.]*%?$"#, options: .regularExpression) != nil
       })?.bounds
     else { throw ArtifactError("Waiting for a clear level and main-stat value.") }
