@@ -245,8 +245,14 @@ it.
 | C | Fodder; a sands, goblet or circlet levels to the next checkpoint for a damage role whose saved pool is thin: not empty, and smaller than its group can use | Fodder; a sands, goblet or circlet goes to Review when any role's saved pool is thin |
 | D | Fodder | Fodder |
 
-A main-stat-only fit, a role whose core stats cannot appear as substats, levels
-or keeps the piece while its saved pool has room; it ranks below A and above B.
+A main-stat-only fit, a role whose core stats cannot appear as substats, keeps
+the piece while its saved pool has room; it ranks below B. Since 2026-12-01 it
+keeps rather than levels an unfinished piece, since no checkpoint can change a
+grade the role doesn't give, and it needs the piece to carry a line the role
+values, such as ER or flat HP for an HP healer on an HP% sands, when the piece
+could carry one. A copy without such a line is the worst there is, and any
+later drop fills the gap at least as well. Such a piece is Fodder: "Main stat
+fits, but no HP or Energy Recharge".
 An empty pool does not rescue a C piece, since it usually means an unscanned
 bag. Since 2026-11-25 a thin pool rescues only a C sands, goblet or circlet:
 every flower and plume has the same main stat, so they drop constantly and a
@@ -265,14 +271,23 @@ of flowers to at least +4. So:
 
 - A and B level one checkpoint at a time, where the grade is read again.
 - Supports, roles without both crit stats, level a flower or plume only at S.
-  A finished support A or B follows the B rule.
+  A finished support A or B follows the B rule. Since 2026-12-01 a support's
+  A on its own four-piece set also levels a flower or plume one checkpoint
+  while few saved pieces of that set grade as well: only that set's drops fill
+  that pool, at half the rate. An empty Celestial Gift pool had sent Mona's A
+  plume to Fodder. A 2pc + 2pc option or an off-piece still needs S. On 240
+  random +0 drops per slot across six sets, four of them support sets, with
+  one account's characters and saved pieces, this levels 49% of flowers and
+  53% of plumes, up from 35% and 37%; counting a B as well would have made it
+  55% and 59%.
 - Since 2026-11-24 a support's A or B levels a sands, goblet or circlet one
   checkpoint while fewer of that main stat are saved than its group can use,
   like a main-stat-only fit. Since 2026-12-01 only saved pieces that grade at
   least as well for the support count, so crit goblets saved for a damage
   dealer don't fill a healer's pool. Supports mostly need the main stat, and those
   slots have many main stats. Once the pool is full, only S levels. A support's
-  A ranks above a main-stat-only fit and its B below, after a damage role's B.
+  A ranks after a damage role's A, its B after a damage role's B, and a
+  main-stat-only fit after every letter.
 
 The 2026-10-22 keeper rules below are kept for reference; the replacement
 estimate still appears in Keep reasons.

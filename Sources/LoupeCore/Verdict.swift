@@ -96,15 +96,18 @@ public struct VerdictPolicy: Sendable {
 }
 
 /// Verdicts follow the best roll grade among the piece's roles (`RollGrade`). A main-stat-only
-/// fit whose saved pool has room ranks below S and A and above B.
+/// fit whose saved pool has room keeps the piece, after S, A and B.
 /// - Unfinished: S levels to +20. A and B level to the next checkpoint, where the grade is read
 ///   again, so EXP follows the rolls. D is fodder, and so is C unless it is a sands, goblet or
 ///   circlet whose saved pool is thin but not empty; flowers and plumes drop too often for that.
-///   Main-stat-only fits level while the pool has room. Supports, roles without both crit
-///   stats, mostly need their main stat, and a flower suits nearly every support, so a support's
-///   grade levels a flower or plume only at S. A support's A or B levels a sands, goblet or
-///   circlet one checkpoint while few saved pieces of that main stat grade as well for it: saved
-///   pieces built for another role, such as crit goblets for an HP healer, don't fill its pool.
+///   Main-stat-only fits keep the piece while the pool has room and the piece has a line the role
+///   values, when it could have one: leveling can't change a grade the role doesn't give, and a
+///   copy without such a line is the worst there is. Supports, roles without both crit stats,
+///   mostly need their main stat, and a flower suits nearly every support, so off its own
+///   four-piece set a support's grade levels a flower or plume only at S. A support's A or B
+///   levels a sands, goblet or circlet, and its A a flower or plume of its own four-piece set,
+///   one checkpoint while few saved pieces of that pool grade as well for it: saved pieces built
+///   for another role, such as crit goblets for an HP healer, don't fill its pool.
 /// - Finished: S and A are kept. B, or A or B for a support, is kept while it ranks among the
 ///   saved pieces a role can use and reviewed when nothing is saved. A C sands, goblet or circlet
 ///   is reviewed only when that pool is thin but not empty; other C pieces and D are fodder.
@@ -243,21 +246,24 @@ public enum VerdictEngine {
     let open = left.filter(\.clearsOffSetBar)
     let flowerOrPlume = artifact.slot == .flower || artifact.slot == .plume
     // A support's grade counts only at S; below that it can still keep a finished piece that
-    // ranks among the saved ones, or level a sands, goblet or circlet while few are saved.
+    // ranks among the saved ones, or level a sands, goblet or circlet, or at A a flower or plume
+    // of its own set, while few are saved.
     let leading = strongest(open.filter { !$0.isSupport || $0.grade == .s })
     let support = strongest(open.filter(\.isSupport)).flatMap {
       $0.tierRank < (leading?.tierRank ?? .max) ? $0 : nil
     }
-    let gap = open.filter { $0.grade == nil && $0.saved.count < $0.backups }.max {
-      $0.wearRank < $1.wearRank
-    }
-    let roomForSupport =
-      flowerOrPlume
-      ? nil
-      : strongest(
-        open.filter {
-          $0.isSupport && ($0.grade == .a || $0.grade == .b) && $0.rivals < $0.backups
-        })
+    let gap = open.filter {
+      $0.grade == nil && $0.saved.count < $0.backups && $0.carriesAValuedLine
+    }.max { $0.wearRank < $1.wearRank }
+    // A thin pool of sands, goblets or circlets lets a support's A or B level. Every flower and
+    // plume shares one main stat, so a thin pool of them soon fills with better drops, except
+    // for a role on its own four-piece set, which only that set's drops can fill: there an A
+    // levels. Counting B as well sent about three in five new flowers and plumes past +0.
+    let roomForSupport = strongest(
+      open.filter {
+        $0.isSupport && ($0.grade == .a || $0.grade == .b) && $0.rivals < $0.backups
+          && (!flowerOrPlume || ($0.onOwnSet && $0.grade == .a))
+      })
     // Any C role whose saved pool of sands, goblets or circlets is thin can rescue the piece;
     // supports only once it is finished, since their grade levels only at S. Every flower and
     // plume shares one main stat, so a thin pool of them soon fills with better drops. An empty
@@ -289,6 +295,17 @@ public enum VerdictEngine {
             "\(top.label) · \(top.count(beaten)) \(beat) \(finished ? "it" : "its best outcome")")
       }
       guard let best else {
+        // A main-stat fit with room, but no line to set this copy apart.
+        if let bare = open.filter({
+          $0.grade == nil && $0.saved.count < $0.backups && !$0.carriesAValuedLine
+        }).max(by: { $0.wearRank < $1.wearRank }) {
+          let wanted = StatBreakdown(artifact, profile: bare.profile).reachable.map(\.label)
+          let list =
+            wanted.count <= 1
+            ? wanted.joined()
+            : wanted.dropLast().joined(separator: ", ") + " or " + wanted.last!
+          return Verdict(kind: .fodder, role: bare, reason: "Main stat fits, but no \(list)")
+        }
         return Verdict(
           kind: .fodder,
           reason: open.isEmpty
@@ -309,8 +326,11 @@ public enum VerdictEngine {
       case _ where !best.clearsOffSetBar:
         reason =
           "\(grade) as an off-set \(artifact.slot.rawValue); needs \(best.offSetBar!.atOrAbove)"
-      case _ where flowerOrPlume:
-        reason = "\(grade) for a support; supports level \(artifact.slot.plural) only at S"
+      case _ where flowerOrPlume && !best.onOwnSet:
+        reason =
+          "\(grade) for a support; supports level \(artifact.slot.plural) off their set only at S"
+      case _ where flowerOrPlume && best.grade != .a:
+        reason = "\(grade) for a support; supports level \(artifact.slot.plural) from A"
       default:
         reason =
           "\(grade) for a support; \(best.rivalCount) \(best.rivals == 1 ? "is" : "are") enough"
@@ -358,7 +378,9 @@ public enum VerdictEngine {
         kind: .level, targetLevel: next, role: role,
         reason: "\(role.label) for a support · \(role.rivalCount)")
     }
-    // S, then A, then a main-stat gap, then B. A damage role's letter leads a support's.
+    // S, then A, then B, then a main-stat gap. A damage role's letter leads a support's. A
+    // main-stat gap keeps the piece rather than leveling it: the role's grade can't change, so
+    // the next checkpoint has nothing to show it.
     switch leading?.grade {
     case .s?:
       return Verdict(
@@ -369,14 +391,14 @@ public enum VerdictEngine {
         kind: .level, targetLevel: next, role: leading, reason: "\(leading!.label) · worth rolling")
     case _ where roomForSupport?.grade == .a:
       return forSupport(roomForSupport!)
-    case _ where gap != nil:
-      return Verdict(kind: .level, targetLevel: next, role: gap, reason: mainFit(gap!))
     case .b?:
       return Verdict(
         kind: .level, targetLevel: next, role: leading,
         reason: "\(leading!.label) · look again at +\(next)")
     case _ where roomForSupport != nil:
       return forSupport(roomForSupport!)
+    case _ where gap != nil:
+      return Verdict(kind: .keep, role: gap, reason: mainFit(gap!))
     default:
       if let thin {
         return Verdict(
@@ -466,6 +488,9 @@ struct RoleContext {
   let rareOffPiece: Bool
   /// For an off-set flower or plume, the lowest grade that counts for this role.
   let offSetBar: ArtifactTier?
+  /// The piece has a line the role values, or the role values no line the piece could have. A
+  /// main-stat-only fit needs one to fill a gap: without, any later copy fills it as well.
+  let carriesAValuedLine: Bool
 
   init(
     _ match: CharacterMatch, artifact: Artifact, saved: [Artifact], matches: [CharacterMatch],
@@ -495,7 +520,12 @@ struct RoleContext {
     offSetBar =
       rareOffPiece
       ? (artifact.isFinished ? policy.offSetFinishedBar : policy.offSetUnfinishedBar) : nil
+    let lines = StatBreakdown(artifact, profile: match.profile)
+    carriesAValuedLine = lines.reachable.isEmpty || !lines.present.isEmpty
   }
+
+  /// On its own four-piece set: only drops of this set compete with the piece.
+  var onOwnSet: Bool { match.pool == .sameSet }
 
   /// Set aside when an off-set flower or plume is below its bar or enough saved pieces beat
   /// `best`.
