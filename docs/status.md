@@ -171,13 +171,16 @@ told by its pixels, and locked tiles clicked to find the place after a scroll mo
 
 After a lock, the run waited 500 ms for the Hint every time. The Hint shows on a lock until
 "Don't show again" is ticked, so once a lock in a run has gone by without it, later locks skip
-the wait; Vision still looks for it once before the next input. The 0.35 s wait for a still card
+the wait; Vision still looks for it once before the next input. Unlocks keep their own wait,
+skipped the same way, since their Hint hasn't been seen in the game yet. The 0.35 s wait for a still card
 is left until the log's new "card: last changed … after the release" lines show how long cards
 take to settle: recordings keep two frames a second, too few to time it.
 
 Mystic Offering opens with the first tile's card up, so the click that ticks it doesn't change
 the card, and the run left that piece unjudged. Such a tile is now kept ticked and clicked again
-once the next tile's card is up, when a click on it only shows its card.
+once the next tile's card is up, when a click on it only shows its card. Only a tile labelled
++0, and a card read again as levelled is unticked unjudged: the next tile is taken first, so
+judging the held one mustn't end the row behind it.
 
 Scrolls judged in whole rows went unevenly: a wheel line moves a little more than a tenth of a
 row, so the rows crept up until the top one slipped under the bar, that screen showed four rows,

@@ -36,9 +36,11 @@ struct StrongboxState {
   var lockedPart = false
   /// The walk ended at a levelled piece.
   var reachedLevelled = false
-  /// A lock this run went by with no Hint through the whole wait after it. The Hint shows on a
-  /// lock until "Don't show again" is ticked, so it won't show on a later one either.
+  /// A lock, or an unlock, this run went by with no Hint through the whole wait after it. The
+  /// Hint shows on a lock until "Don't show again" is ticked, so it won't show on a later one
+  /// either. Unlocks are kept apart: their Hint may be another, not yet seen in the game.
   var hintGone = false
+  var unlockHintGone = false
   /// A tile this run ticked whose card was up before the click, so the click didn't change it
   /// and it couldn't be told for the tile's own: kept ticked, to be clicked again once another
   /// tile's card is up. And what to call it should the run stop first.
@@ -387,10 +389,13 @@ extension InventoryScanner {
     // The tick is on this tile. The card is its own unless the click left the last one up.
     guard try await isTicked(tile) else { throw StrongboxError.noMinus }
     let card = try await freshCard(label: tile.label)
-    if strongbox.panelUnchanged, !wasTicked, strongbox.held == nil, after < Strongbox.capacity {
+    if strongbox.panelUnchanged, !wasTicked, strongbox.held == nil, after < Strongbox.capacity,
+      tile.label == 0
+    {
       // As on the first tile, when Mystic Offering opens with its card up. Clicked again once
       // the next tile's card is up, when a click on it, ticked, only shows its card. Not when
-      // it fills the offering: no other tile's card could come up.
+      // it fills the offering: no other tile's card could come up. Only a tile labelled +0:
+      // the next tile is taken before this one is judged, so judging it mustn't end the row.
       strongbox.held = tile
       strongbox.heldNote =
         if case .read(let artifact) = strongbox.unchangedCard {
@@ -425,6 +430,12 @@ extension InventoryScanner {
       }
       card = try await freshCard(label: tile.label)
       log("look again at the tile held back:")
+      // Labelled +0 but not on its card: a misread, not the end of the +0 pieces, which the
+      // tiles taken since would have passed.
+      if let level = card.level, level != 0 {
+        log("its card reads +\(level) though its label reads +0, so it's unticked unjudged")
+        card = .unread
+      }
     } else {
       log("the tile held back: no other card came up, so it's unticked unjudged")
     }
@@ -588,7 +599,7 @@ extension InventoryScanner {
       throw StrongboxError.unexpectedCount(expected: count, read: held)
     }
     // A Hint could fade in too faintly for the pixels: Vision looks before the tick.
-    try await lookForLateHint()
+    try await lookForLateHint(unlock: true)
     try await checkForHint()
     try await press(tile.point, context, flag: Self.mayBeTicked)
     guard let after = try await settledCount(from: count, within: 2) else {
@@ -711,8 +722,8 @@ extension InventoryScanner {
   /// The Hint follows the lock click; look once more after a moment. Only until a lock this run
   /// has gone by without it: the Hint shows until "Don't show again" is ticked, so a lock it
   /// didn't follow means it's off. Vision still looks for it before the next input.
-  private func lookForLateHint() async throws {
-    guard !strongbox.hintGone else { return }
+  private func lookForLateHint(unlock: Bool = false) async throws {
+    guard !(unlock ? strongbox.unlockHintGone : strongbox.hintGone) else { return }
     await Task.detached { try? await Task.sleep(for: .milliseconds(500)) }.value
     try checkSharing()
     guard let later = await model.capture.nextFrame() else { throw StrongboxError.count }
@@ -720,8 +731,13 @@ extension InventoryScanner {
       throw StrongboxError.hint
     }
     try await checkForHint()
-    strongbox.hintGone = true
-    log("lock: no Hint after the first lock, so none after later ones")
+    if unlock {
+      strongbox.unlockHintGone = true
+      log("unlock: no Hint after the first unlock, so none after later ones")
+    } else {
+      strongbox.hintGone = true
+      log("lock: no Hint after the first lock, so none after later ones")
+    }
   }
 
   /// Before any input after a lock: the Hint can show a moment after a lock that took. And
