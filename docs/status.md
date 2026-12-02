@@ -144,18 +144,22 @@ From the last runs' logs, and Vision timed on 2560 by 1664 snapshots:
   60 ms for the pointer to rest on the tile, the click, then about 0.24 s for the new card to
   show and hold still, at twenty frames a second. Cards are read in the background, so Vision
   isn't what it waits on. The pointer now moves on to the next tile as soon as the card
-  changes, so it has rested there by the time of the click, and the scan captures sixty frames
-  a second. A card or grid counts as still once nothing has changed for 40 ms, by time and not
-  by frames in a row, since a fast stream repeats a frame the game hadn't redrawn yet. Copying
-  a frame out of the stream takes about 3 ms.
+  changes, so it has rested there by the time of the click, though never less than 20 ms before
+  a press, so input of the user's can still stop it. The scan captures sixty frames a second. A
+  card or grid counts as still once nothing has changed for 45 ms, timed by when the frames
+  arrived and not by frames in a row, since a fast stream repeats a frame the game hadn't
+  redrawn yet. Copying a frame out of the stream takes about 3 ms.
 - Selecting Strongbox fodder took 269 s for 101 tiles: about 1.15 s a tile, and 1.75 s more for
   each of the 62 locks. A full-window Vision pass takes about 103 ms, and a lock ran four of them:
   finding the button, then the Hint and the button again on every frame, then the Hint once
   more before the next tile. Once the count bears a lock out, the button and the Hint are now
   told by their pixels, as checked on recorded locked and unlocked cards and on the Hint over
-  two Strongboxes' screens. Vision looks at the button only if the pixels never show it locked.
+  two Strongboxes' screens. Vision looks at the button only if the pixels never show it locked,
+  and still looks for the Hint once before the next tile, in case it fades in too faintly for
+  the pixels.
 - A click on a locked tile waited out the count's full 2 s, since the count never changes for
-  one. The wait now ends once the clicked tile's own card shows locked.
+  one. The wait now ends once the clicked tile's own card, changed since the click and still
+  for 0.3 s, shows locked.
 - Tried and left out: reading the card from its column alone is 23% faster than the whole
   window, but changes what Vision reads, and in Scan Inventory it isn't waited on anyway.
 

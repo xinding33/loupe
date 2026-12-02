@@ -25,6 +25,8 @@ struct StrongboxState {
   var beforeClick: GrayImage?
   /// The right edge of the grid's text.
   var gridRight = 0.5
+  /// A lock was made since the last look for the Hint.
+  var hintWatch = false
 }
 
 /// Ticks Fodder on the Strongbox's Mystic Offering screen and locks the pieces worth keeping.
@@ -318,6 +320,7 @@ extension InventoryScanner {
       try await lockShownCard(expecting: without, key: card.key, context)
       strongbox.tally.locked[verdict!, default: 0] += 1
       strongbox.stray = nil
+      strongbox.hintWatch = true
       // It may be a piece this run credited, met again: take the credit back, so the count at
       // the end can only err toward a warning.
       if choice == .lockTicked { strongbox.tally.offered = max(0, strongbox.tally.offered - 1) }
@@ -379,7 +382,8 @@ extension InventoryScanner {
   ///
   /// Once the count bears the lock out, the button and any dialog are told by their pixels, not
   /// Vision: the button stays where it was found, and the Hint covers the gutter `showsDialog`
-  /// looks at. Vision has the last word only on a button that never shows locked.
+  /// looks at. Vision has the last word on a button that never shows locked, and looks for a
+  /// Hint, which could fade in too faintly for the pixels, before the next input.
   private func lockShownCard(expecting count: Int, key: String?, _ context: ScanContext)
     async throws
   {
@@ -431,10 +435,14 @@ extension InventoryScanner {
     }
   }
 
-  /// Before any input, and before a scroll, a look for any dialog over the game, such as the
-  /// Hint a moment after a lock that took.
+  /// Before any input after a lock: the Hint can show a moment after a lock that took. And
+  /// before a scroll, a look for any dialog over the game.
   func settleHint() async throws {
     guard job == .strongbox else { return }
+    if strongbox.hintWatch {
+      try await checkForHint()
+      strongbox.hintWatch = false
+    }
     guard let frame = await model.capture.nextFrame() else { throw StrongboxError.count }
     if StrongboxReader.showsDialog(frame, gridRight: strongbox.gridRight) {
       throw StrongboxError.hint
@@ -556,8 +564,8 @@ extension InventoryScanner {
   /// they don't agree or can't be read: a newer reading always outweighs an older pair.
   ///
   /// `untilLocked`, after a click on a tile that wasn't ticked: a locked piece can't be ticked,
-  /// so once the count agrees it hasn't changed and the clicked tile's card shows locked, it
-  /// won't change, and the wait ends there.
+  /// so once the count agrees it hasn't changed and the clicked tile's own card, another than
+  /// before the click and still for 0.3 s, shows locked, it won't change, and the wait ends.
   func settledCount(
     from before: Int, within timeout: Double = 1.5, checked: Bool = true,
     untilLocked: Bool = false
@@ -565,21 +573,29 @@ extension InventoryScanner {
     guard let area = strongbox.countArea else { return nil }
     var last: Int?
     var agreed: Int?
-    var locked = LockedCardWatch()
+    var locked = StillnessWatch<GrayImage>(hold: 0.3) {
+      (GrayImage.largestBlockDifference($0, $1, block: 6) ?? 99) >= 10
+    }
+    var asked: GrayImage?
     let deadline = ProcessInfo.processInfo.systemUptime + timeout
     while ProcessInfo.processInfo.systemUptime < deadline {
       if checked {
         try Task.checkCancellation()
         try checkSharing()
       }
-      guard let image = await model.capture.nextFrame(timeout: 0.5) else { continue }
+      guard let (image, shown) = await model.capture.nextTimedFrame(timeout: 0.5) else { continue }
       let value = await Task.detached { StrongboxReader.count(in: image, area: area) }.value
+      let settledCard = untilLocked ? clickedCard(image, at: shown, watch: &locked) : nil
       if let value, value == last {
         agreed = value
         if value != before { return value }
-        if untilLocked, await showsClickedCardLocked(image, watch: &locked) {
-          log("count: the card shows locked, so nothing will tick")
-          return value
+        // Vision looks once per card.
+        if let settledCard, !Self.alike(settledCard, asked) {
+          asked = settledCard
+          if await Self.lockState(of: image) == true {
+            log("count: the card shows locked, so nothing will tick")
+            return value
+          }
         }
       } else {
         agreed = nil
@@ -589,33 +605,26 @@ extension InventoryScanner {
     return agreed
   }
 
-  /// What `showsClickedCardLocked` has seen of the card so far.
-  struct LockedCardWatch {
-    /// The top of the card on the last frame looked at.
-    var previous: GrayImage?
-    /// The card last asked about, so Vision looks once per card.
-    var asked: GrayImage?
+  /// The top of the card panel on the frame, once it shows another card than just before the
+  /// click and has held still for the watch's hold, by when the frames arrived: the clicked
+  /// tile's own card, not the last tile's on its way out or this one on its way in. Nil until
+  /// then.
+  private func clickedCard(
+    _ image: CGImage, at time: TimeInterval, watch: inout StillnessWatch<GrayImage>
+  ) -> GrayImage? {
+    guard let cardTop = strongbox.cardTop, let before = strongbox.beforeClick,
+      let picture = cardTop.picture(of: image),
+      (GrayImage.largestBlockDifference(before, picture, block: 6) ?? 0) > 20
+    else {
+      watch.reset()
+      return nil
+    }
+    return watch.observe(picture, at: time) ? picture : nil
   }
 
-  /// Whether the frame shows the clicked tile's own card, locked: the top of the card panel
-  /// differs from just before the click, holds still since the frame before, and Vision finds
-  /// its lock button locked. A card still on its way in, or the last tile's left up, doesn't
-  /// count.
-  private func showsClickedCardLocked(_ image: CGImage, watch: inout LockedCardWatch) async
-    -> Bool
-  {
-    guard let cardTop = strongbox.cardTop, let before = strongbox.beforeClick,
-      let picture = cardTop.picture(of: image)
-    else { return false }
-    defer { watch.previous = picture }
-    func same(_ a: GrayImage?) -> Bool {
-      a.map { (GrayImage.largestBlockDifference($0, picture, block: 6) ?? 99) < 10 } ?? false
-    }
-    guard (GrayImage.largestBlockDifference(before, picture, block: 6) ?? 0) > 20,
-      same(watch.previous), !same(watch.asked)
-    else { return false }
-    watch.asked = picture
-    return await Self.lockState(of: image) == true
+  /// Whether two pictures of the card show the same.
+  private static func alike(_ a: GrayImage, _ b: GrayImage?) -> Bool {
+    b.map { (GrayImage.largestBlockDifference(a, $0, block: 6) ?? 99) < 10 } ?? false
   }
 }
 

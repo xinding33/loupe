@@ -316,9 +316,9 @@ final class InventoryScanner: ObservableObject {
     let settled: TimeInterval?
   }
 
-  /// How long a card or the grid must show no change to count as still. One gap between frames
-  /// at twenty a second; three at sixty.
-  static let stillHold = 0.04
+  /// How long a card or the grid must show no change to count as still, by when the frames
+  /// arrived: about one gap between frames at twenty a second, three at sixty.
+  static let stillHold = 0.045
 
   /// Clicks a tile and waits for its card: a picture of the card panel that differs from the
   /// one before the click, held still for `stillHold`. That frame is read in the background.
@@ -340,13 +340,12 @@ final class InventoryScanner: ObservableObject {
     var movedOn = false
     while ProcessInfo.processInfo.systemUptime < pressed + 1.5 {
       try Task.checkCancellation()
-      guard let image = await model.capture.nextFrame(timeout: 0.5),
+      guard let (image, shown) = await model.capture.nextTimedFrame(timeout: 0.5),
         let picture = cardView.picture(of: image)
       else {
         try await Task.sleep(for: .milliseconds(50))
         continue
       }
-      let now = ProcessInfo.processInfo.systemUptime
       let new = before.flatMap { GrayImage.largestBlockDifference($0, picture, block: 6) }.map {
         $0 > 20
       }
@@ -360,11 +359,11 @@ final class InventoryScanner: ObservableObject {
         post(.mouseMoved, at: try target(next, context))
         movedOn = true
       }
-      if still.observe(picture, at: now) {
+      if still.observe(picture, at: shown) {
         cardPicture = picture
         return Shot(
           reading: Task.detached(priority: .userInitiated) { Self.read(image, label: label) },
-          settled: now - pressed)
+          settled: ProcessInfo.processInfo.systemUptime - pressed)
       }
     }
     // A new card that never held still is read as it last looked.
@@ -472,21 +471,22 @@ final class InventoryScanner: ObservableObject {
     image: CGImage, picture: GrayImage, still: Bool
   )? {
     try? await Task.sleep(for: .milliseconds(300))
-    guard var image = await model.capture.nextFrame(), var picture = view.picture(of: image)
+    guard let (first, shown) = await model.capture.nextTimedFrame(),
+      var picture = view.picture(of: first)
     else { return nil }
+    var image = first
     var still = StillnessWatch<GrayImage>(hold: Self.stillHold) {
       GrayImage.verticalShift(from: $0, to: $1, within: -4...4) != 0
     }
-    _ = still.observe(picture, at: ProcessInfo.processInfo.systemUptime)
+    _ = still.observe(picture, at: shown)
     let deadline = ProcessInfo.processInfo.systemUptime + 3
     while ProcessInfo.processInfo.systemUptime < deadline {
-      guard let next = await model.capture.nextFrame(), let nextPicture = view.picture(of: next)
+      guard let (next, shown) = await model.capture.nextTimedFrame(),
+        let nextPicture = view.picture(of: next)
       else { return nil }
       image = next
       picture = nextPicture
-      if still.observe(picture, at: ProcessInfo.processInfo.systemUptime) {
-        return (image, picture, true)
-      }
+      if still.observe(picture, at: shown) { return (image, picture, true) }
     }
     return (image, picture, false)
   }
@@ -553,7 +553,9 @@ final class InventoryScanner: ObservableObject {
     } else {
       post(.mouseMoved, at: start)
     }
-    if rested < rest { try? await Task.sleep(for: .seconds(rest - rested)) }
+    // Never straight through to the press: a pause lets input of the user's, queued meanwhile,
+    // stop the scan first.
+    try? await Task.sleep(for: .seconds(max(0.02, rest - rested)))
     // The window may have moved while waiting, so press where the check just passed.
     let screen = try target(point, context)
     let pressed = ProcessInfo.processInfo.systemUptime
