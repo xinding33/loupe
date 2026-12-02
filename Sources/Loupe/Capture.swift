@@ -288,8 +288,9 @@ private final class FrameReader: NSObject, SCStreamOutput, @unchecked Sendable {
   private let queue: DispatchQueue
   var pipeline: FramePipeline
   var recording: FrameRecording?
-  /// Takes the next frame, or nil if capture ends first.
-  var snapshot: ((CGImage?) -> Void)?
+  /// Takes the next frame and when it arrived, or nil if capture ends first. A frame the stream
+  /// reports idle repeats the last one, as it still showed when the idle frame arrived.
+  var snapshot: ((CGImage?, TimeInterval) -> Void)?
   /// While an inventory scan reads its own frames, the live reader doesn't read any.
   var livePaused = false
   /// The held frame's deadline that a timer is set for.
@@ -310,7 +311,7 @@ private final class FrameReader: NSObject, SCStreamOutput, @unchecked Sendable {
   }
   func clear() {
     recording = nil
-    snapshot?(nil)
+    snapshot?(nil, ProcessInfo.processInfo.systemUptime)
     snapshot = nil
     pipeline.clear()
   }
@@ -337,7 +338,7 @@ private final class FrameReader: NSObject, SCStreamOutput, @unchecked Sendable {
     }
     if let snapshot, let image = pipeline.image() {
       self.snapshot = nil
-      snapshot(image)
+      snapshot(image, time)
     }
     if let recording, recording.wants(at: time), let image = pipeline.image() {
       do {
@@ -481,21 +482,29 @@ final class Capture: NSObject, SCContentSharingPickerObserver, SCStreamDelegate 
     }
   }
 
-  /// For an inventory scan: twenty frames a second, read by the scan alone. Off restores five
-  /// frames a second for the live reader.
-  func setScanning(_ on: Bool) {
+  /// For an inventory scan or Strongbox run: `framesPerSecond`, read by the scan alone. Off
+  /// restores five frames a second for the live reader. A frame is copied out only when the scan
+  /// asks for one, about 3 ms for the whole window.
+  func setScanning(_ on: Bool, framesPerSecond: Int32 = 20) {
     guard let reader, let stream = currentStream, let config = streamConfiguration else { return }
     queue.async { reader.livePaused = on }
-    config.minimumFrameInterval = CMTime(value: 1, timescale: on ? 20 : 5)
+    config.minimumFrameInterval = CMTime(value: 1, timescale: on ? framesPerSecond : 5)
     stream.updateConfiguration(config) { _ in }
   }
 
   /// Hands over the next frame of the shared window, or nil if capture ends or no frame comes
   /// within `timeout`, as when the stream goes quiet.
   func nextFrame(timeout: TimeInterval = 1) async -> CGImage? {
+    await nextTimedFrame(timeout: timeout)?.image
+  }
+
+  /// The next frame, as `nextFrame`, and when it arrived on the system uptime clock: what it
+  /// shows was on screen then, however late it's looked at.
+  func nextTimedFrame(timeout: TimeInterval = 1) async -> (image: CGImage, time: TimeInterval)? {
     guard enabled, let reader, reader.gate.isActive else { return nil }
     let queue = queue
-    return await withCheckedContinuation { (continuation: CheckedContinuation<CGImage?, Never>) in
+    return await withCheckedContinuation {
+      (continuation: CheckedContinuation<(image: CGImage, time: TimeInterval)?, Never>) in
       queue.async {
         guard reader.gate.isActive else {
           continuation.resume(returning: nil)
@@ -504,11 +513,11 @@ final class Capture: NSObject, SCContentSharingPickerObserver, SCStreamDelegate 
         // The frame and the timeout both run on the capture queue; whichever is first answers.
         let answered = Flag()
         let earlier = reader.snapshot
-        reader.snapshot = { image in
-          earlier?(image)
+        reader.snapshot = { image, time in
+          earlier?(image, time)
           guard !answered.isSet else { return }
           answered.isSet = true
-          continuation.resume(returning: image)
+          continuation.resume(returning: image.map { ($0, time) })
         }
         queue.asyncAfter(deadline: .now() + timeout) {
           guard !answered.isSet else { return }
@@ -535,8 +544,8 @@ final class Capture: NSObject, SCContentSharingPickerObserver, SCStreamDelegate 
       }
       // A second press before the frame arrives saves the same frame twice.
       let earlier = reader.snapshot
-      reader.snapshot = { image in
-        earlier?(image)
+      reader.snapshot = { image, time in
+        earlier?(image, time)
         guard let image else {
           deliver(.failure(ArtifactError("Capture stopped before the snapshot.")))
           return

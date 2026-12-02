@@ -136,6 +136,44 @@ Memory, and CPU with the reader disabled or buffering on, are not measured. Nor
 are the cost of capturing five frames a second and how often real frames arrive
 idle.
 
+## Scan Inventory and Strongbox timing, 2026-12-01
+
+From the last runs' logs, and Vision timed on 2560 by 1664 snapshots:
+
+- Scan Inventory read 602 pieces in 286 s. Clicking tiles was 71% of it, about 0.30 s a tile:
+  60 ms for the pointer to rest on the tile, the click, then about 0.24 s for the new card to
+  show and hold still, at twenty frames a second. Cards are read in the background, so Vision
+  isn't what it waits on. The pointer now moves on to the next tile as soon as the card
+  changes, so it has rested there by the time of the click, though never less than 20 ms before
+  a press, so input of the user's can still stop it. The scan captures sixty frames a second. A
+  card or grid counts as still once nothing has changed for 45 ms, timed by when the frames
+  arrived and not by frames in a row, since a fast stream repeats a frame the game hadn't
+  redrawn yet. Copying a frame out of the stream takes about 3 ms.
+- Selecting Strongbox fodder took 269 s for 101 tiles: about 1.15 s a tile, and 1.75 s more for
+  each of the 62 locks. A full-window Vision pass takes about 103 ms, and a lock ran four of them:
+  finding the button, then the Hint and the button again on every frame, then the Hint once
+  more before the next tile. Once the count bears a lock out, the button and the Hint are now
+  told by their pixels, as checked on recorded locked and unlocked cards and on the Hint over
+  two Strongboxes' screens. Vision looks at the button only if the pixels never show it locked,
+  and still looks for the Hint once before the next tile, in case it fades in too faintly for
+  the pixels.
+- A click on a locked tile waited out the count's full 2 s, since the count never changes for
+  one. The wait now ends once the clicked tile's own card, changed since the click and still
+  for 0.3 s, shows locked.
+- Tried and left out: reading the card from its column alone is 23% faster than the whole
+  window, but changes what Vision reads, and in Scan Inventory it isn't waited on anyway.
+
+Timed in the game afterwards: Scan Inventory read the same 602 pieces in 227 s, about 0.20 s a
+tile, with nothing missed and every level label agreeing with its card. Selecting fodder took
+238 s for 98 tiles, 59 of them locked: a locked tile about 2.6 s against 2.9 s before, a ticked
+one about the same 1.15 s, since the count now waits for the card to hold still. Every lock was
+told by its pixels, and locked tiles clicked to find the place after a scroll moved on at once.
+
+Left to do: the fixed 500 ms after a lock and the 0.35 s wait for a still card, both to be timed
+on a recording first; and measuring each scroll to a fraction of a row. A wheel line moves a
+little more than a tenth of a row, so the rows creep up until the top one slips under the bar,
+that screen shows four rows, and the next scroll goes one or two rows instead of three.
+
 ## Live checks so far
 
 The user ran basic checks on 2026-09-27 against the preceding build:
