@@ -98,6 +98,7 @@ final class Menus: NSObject, NSMenuItemValidation {
     let file = submenu("File", in: main)
     add("Import Inventory…", to: file, action: #selector(importInventory))
     add("Export Inventory…", to: file, action: #selector(exportInventory))
+    add("Export for Genshin Optimizer…", to: file, action: #selector(exportGOOD))
     file.addItem(.separator())
     add("Export Wish History…", to: file, action: #selector(exportWishes))
     file.addItem(.separator())
@@ -213,6 +214,7 @@ final class Menus: NSObject, NSMenuItemValidation {
   @objc private func toggleStrongbox() { scanner.toggle(.strongbox) }
   @objc private func importInventory() { model.importInventory() }
   @objc private func exportInventory() { model.exportInventory() }
+  @objc private func exportGOOD() { model.exportGOOD() }
   @objc private func exportWishes() {
     showMainWindow()
     wishes.export()

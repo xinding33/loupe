@@ -866,6 +866,18 @@ final class Model: ObservableObject {
       status = "Inventory backup exported."
     } catch { issue = error.localizedDescription }
   }
+  /// Saves the inventory as GOOD JSON, for Genshin Optimizer.
+  func exportGOOD() {
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.json]
+    panel.nameFieldStringValue = "Loupe-GOOD.json"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    do {
+      try inventory.exportGOOD().write(to: url, options: .atomic)
+      status =
+        "Exported \(inventory.artifacts.count) pieces as GOOD. In Genshin Optimizer, open Database and choose Import."
+    } catch { issue = error.localizedDescription }
+  }
   func stop() {
     setEnabled(false)
   }

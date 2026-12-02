@@ -63,6 +63,12 @@ final class InventoryScanner: ObservableObject {
   /// What the current or last run does.
   @Published private(set) var job = Job.inventory
   @Published var progress = ""
+  /// Scan +0 pieces too, to the end of the list, rather than stopping at the first. Remembered.
+  @Published var includeUnlevelled: Bool {
+    didSet { defaults.set(includeUnlevelled, forKey: Self.includeUnlevelledKey) }
+  }
+  private static let includeUnlevelledKey = "scanIncludesUnlevelled"
+  private let defaults: UserDefaults
 
   let model: Model
   private var task: Task<Void, Never>?
@@ -104,8 +110,10 @@ final class InventoryScanner: ObservableObject {
   /// Scrolls so far, numbering the pictures saved for each.
   private var scrolls = 0
 
-  init(model: Model) {
+  init(model: Model, defaults: UserDefaults = .standard) {
     self.model = model
+    self.defaults = defaults
+    includeUnlevelled = defaults.bool(forKey: Self.includeUnlevelledKey)
   }
 
   var isActive: Bool { state != .idle }
@@ -196,8 +204,11 @@ final class InventoryScanner: ObservableObject {
       return
     }
     prepare(first, windowID: windowID, target: target)
-    // Every levelled piece: the list is sorted by level, so the first +0 ends it.
-    let (stitch, error) = await InventoryStitch.scan(self, minimumLevel: 1)
+    if includeUnlevelled { log("including +0") }
+    // Every levelled piece: the list is sorted by level, so the first +0 ends it. With +0
+    // pieces included, nothing is below the minimum, and the scan runs to the end of the list.
+    let (stitch, error) = await InventoryStitch.scan(
+      self, minimumLevel: includeUnlevelled ? 0 : 1)
     let failure: String? =
       if let error, !(error is CancellationError) { error.localizedDescription } else { nil }
     model.finishScan(stitch)

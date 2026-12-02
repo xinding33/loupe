@@ -455,6 +455,9 @@ struct InventoryView: View {
         Button("Import", systemImage: "square.and.arrow.down") { model.importInventory() }
           .help("Import GOOD JSON or an Loupe backup. Merges without deleting.")
         Button("Export", systemImage: "square.and.arrow.up") { model.exportInventory() }
+          .help("Save a Loupe backup of the inventory.")
+        Button("Export GOOD", systemImage: "square.and.arrow.up.on.square") { model.exportGOOD() }
+          .help("Save the inventory as GOOD JSON, to import into Genshin Optimizer.")
         Button("Undo", systemImage: "arrow.uturn.backward") { model.undo() }
           .help("Undo the last inventory edit this session.")
       }
@@ -597,10 +600,17 @@ private struct ScanPanel: View {
   var body: some View {
     Panel(title: "Scan inventory", systemImage: "square.grid.3x3") {
       Text(
-        "Clicks each levelled piece in the game's Inventory, from the top, and saves the four- and five-star ones. Sort by level and scroll the list to the top first; the scan ends at the first +0 piece. Move the mouse or press a key to stop."
+        scanner.includeUnlevelled
+          ? "Clicks each piece in the game's Inventory, from the top, and saves the four- and five-star ones, +0 pieces included, to the end of the list. Sort by level and scroll the list to the top first. A long list takes a while. Move the mouse or press a key to stop."
+          : "Clicks each levelled piece in the game's Inventory, from the top, and saves the four- and five-star ones. Sort by level and scroll the list to the top first; the scan ends at the first +0 piece. Move the mouse or press a key to stop."
       )
       .font(.caption).foregroundStyle(.secondary)
       .fixedSize(horizontal: false, vertical: true)
+      Toggle("Include +0 pieces", isOn: $scanner.includeUnlevelled)
+        .disabled(scanner.isActive)
+        .help(
+          "Keep scanning past the levelled pieces to the end of the list, so Genshin Optimizer can suggest which to level."
+        )
       let running = scanner.isActive && scanner.job == .inventory
       Button(
         running ? "Stop scan" : "Scan Inventory",
