@@ -634,10 +634,17 @@ private struct StrongboxPanel: View {
   var body: some View {
     Panel(title: "Strongbox", systemImage: "shippingbox") {
       Text(
-        "On the Mystic Offering screen, ticks each unlocked +0 piece Loupe calls Fodder and locks the ones worth keeping, up to 39. Choose the set and leave the list at the top first. You press Mystic Offering. Move the mouse or press a key to stop."
+        scanner.unlockLockedFodder
+          ? "On the Mystic Offering screen, ticks each +0 piece Loupe calls Fodder, unlocking locked ones, and locks the unlocked ones worth keeping, up to 39. Choose the set, sort by Base EXP and leave the list at the top first. You press Mystic Offering. Move the mouse or press a key to stop."
+          : "On the Mystic Offering screen, ticks each unlocked +0 piece Loupe calls Fodder and locks the ones worth keeping, up to 39. Choose the set and leave the list at the top first. You press Mystic Offering. Move the mouse or press a key to stop."
       )
       .font(.caption).foregroundStyle(.secondary)
       .fixedSize(horizontal: false, vertical: true)
+      Toggle("Unlock locked Fodder", isOn: $scanner.unlockLockedFodder)
+        .disabled(scanner.isActive)
+        .help(
+          "Also judge locked +0 pieces, past the levelled ones, and unlock and tick those Loupe calls Fodder, whoever locked them. The summary names each one it unlocked."
+        )
       let running = scanner.isActive && scanner.job == .strongbox
       Button(
         running ? "Stop" : "Select Strongbox Fodder",

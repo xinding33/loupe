@@ -68,6 +68,12 @@ final class InventoryScanner: ObservableObject {
     didSet { defaults.set(includeUnlevelled, forKey: Self.includeUnlevelledKey) }
   }
   private static let includeUnlevelledKey = "scanIncludesUnlevelled"
+  /// Strongbox runs unlock locked +0 pieces judged Fodder and tick them. Remembered; off until
+  /// chosen.
+  @Published var unlockLockedFodder: Bool {
+    didSet { defaults.set(unlockLockedFodder, forKey: Self.unlockLockedFodderKey) }
+  }
+  private static let unlockLockedFodderKey = "strongboxUnlocksLockedFodder"
   private let defaults: UserDefaults
 
   let model: Model
@@ -109,11 +115,15 @@ final class InventoryScanner: ObservableObject {
   private var scanStart: TimeInterval?
   /// Scrolls so far, numbering the pictures saved for each.
   private var scrolls = 0
+  /// How many rows the last scroll moved the grid, measured from its pictures, while a
+  /// Strongbox run scrolls past the levelled pieces by their labels: infinity when unclear.
+  private(set) var lastScrollRows: Double?
 
   init(model: Model, defaults: UserDefaults = .standard) {
     self.model = model
     self.defaults = defaults
     includeUnlevelled = defaults.bool(forKey: Self.includeUnlevelledKey)
+    unlockLockedFodder = defaults.bool(forKey: Self.unlockLockedFodderKey)
   }
 
   var isActive: Bool { state != .idle }
@@ -744,9 +754,11 @@ extension InventoryScanner: InventoryStitchGame {
         grid.columns.indices.map { column in
           InventoryStitch.Tile(
             point: grid.tile(row: row, column: column), label: grid.rows[row].levels[column],
-            // In the Strongbox the walk stops at the locked pieces, before any vacant tile, so a
-            // tile is never taken for vacant there: each row is read once and only once.
-            vacant: job == .inventory && grid.rows[row].vacant[column])
+            // In the Strongbox the walk of the unlocked pieces stops at the locked ones, before
+            // any vacant tile, so a tile is never taken for vacant there: each row is read once
+            // and only once. The locked pieces can run to the end of the list.
+            vacant: (job == .inventory || strongbox.lockedPart || strongbox.inLocked)
+              && grid.rows[row].vacant[column])
         }
       })
   }
@@ -821,10 +833,36 @@ extension InventoryScanner: InventoryStitchGame {
     save(after, as: "\(scrolls) after")
     let difference = before.flatMap { GrayImage.meanDifference($0, after) }
     let moved = difference.map { $0 >= 4 } ?? true
+    lastScrollRows = nil
+    if job == .strongbox, strongbox.lockedPart, moved, let before {
+      lastScrollRows = await Self.measure(from: before, to: after, view: view)
+      log("scroll measured " + format(lastScrollRows) + " rows")
+    }
     log(
       "scroll \(scrolls): \(lines) lines, \(moved ? "moved" : "still")"
         + (difference.map { String(format: " (difference %.1f)", $0) } ?? ""))
     return moved
+  }
+
+  /// How many rows the grid moved from `before` to `after`, either way, when one shift of the
+  /// pictures stands out from any other half a row or more away; infinity when none does, as
+  /// when the move left too little of the pictures overlapping to tell. On the last scan's
+  /// pictures, moves of a row and a half stood out, and moves of three rows didn't.
+  nonisolated static func measure(from before: GrayImage, to after: GrayImage, view: ScanView)
+    async -> Double
+  {
+    let rowPixels = view.rowPitch / view.area.height * Double(ScanView.size.height)
+    guard rowPixels > 1 else { return .infinity }
+    let limit = Int(0.8 * Double(ScanView.size.height))
+    return await Task.detached(priority: .userInitiated) {
+      guard
+        let best = GrayImage.bestShift(
+          from: before, to: after, within: -limit...limit,
+          separation: max(1, Int(rowPixels / 2))),
+        best.runnerUp.map({ best.difference * 1.5 < $0 }) ?? true
+      else { return .infinity }
+      return abs(Double(best.shift)) / rowPixels
+    }.value
   }
 
   func pause(_ seconds: Double) async throws {

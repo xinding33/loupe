@@ -27,6 +27,15 @@ struct StrongboxState {
   var gridRight = 0.5
   /// A lock was made since the last look for the Hint.
   var hintWatch = false
+  /// Locked +0 pieces judged Fodder are unlocked and ticked, as chosen in the Strongbox panel.
+  var unlockLocked = false
+  /// Since the last unlocked piece, the walk has met locked ones it didn't lock itself, taken
+  /// for the start of the locked part of the list.
+  var inLocked = false
+  /// Past the unlocked levelled pieces, walking the locked ones.
+  var lockedPart = false
+  /// The walk ended at a levelled piece.
+  var reachedLevelled = false
 }
 
 /// Ticks Fodder on the Strongbox's Mystic Offering screen and locks the pieces worth keeping.
@@ -42,6 +51,8 @@ extension InventoryScanner {
     case noTick
     case noLockButton
     case lockDidntTake
+    case unlockDidntTake
+    case cardChanged
     case hint
     case noMinus
 
@@ -53,8 +64,10 @@ extension InventoryScanner {
       case .noTick: "Stopped: a click on a +0 piece didn't tick it."
       case .noLockButton: "Stopped: couldn't find the lock button on the card."
       case .lockDidntTake: "Stopped: locking a piece didn't take."
+      case .unlockDidntTake: "Stopped: unlocking a piece didn't take."
+      case .cardChanged: "Stopped: the card changed before Loupe could unlock the piece."
       case .hint:
-        "Stopped: the game's Hint about locking is up. Tick Don't show again and confirm, which locks the piece, then run again."
+        "Stopped: the game's Hint about locking is up. Tick Don't show again and confirm, which locks or unlocks the piece, then run again."
       case .noMinus: "Stopped: couldn't find the red − to untick a piece."
       }
     }
@@ -68,6 +81,7 @@ extension InventoryScanner {
     strongbox = StrongboxState()
     strongbox.pool = model.inventory.artifacts
     strongbox.roles = OwnedCharacter.verdictRoles(model.ownedCharacters)
+    strongbox.unlockLocked = unlockLockedFodder
     guard let (first, countArea) = await firstStrongboxScreen() else {
       model.finishScan(nil)
       report(
@@ -88,6 +102,7 @@ extension InventoryScanner {
     }
     strongbox.ticked = start
     log("ticked at the start: \(start)")
+    if strongbox.unlockLocked { log("unlocking locked Fodder") }
     strongbox.gridRight = first.cardLeft
     strongbox.cardTop = CardView(
       area: CGRect(
@@ -105,18 +120,19 @@ extension InventoryScanner {
       model.finishScan(nil)
       ending = "The offering is already full."
     } else {
-      // The +0 pieces: the list lists unlocked pieces first, +0 before levelled.
+      // The +0 pieces: the list lists unlocked pieces first, +0 before levelled, then the locked
+      // ones the same way.
       let (stitch, error) = await InventoryStitch.scan(self, minimumLevel: 0)
-      let failure: String? =
-        if let error, !(error is CancellationError) { error.localizedDescription } else { nil }
+      ending = endingReason(stitch, error)
+      // Even after locked pieces met on the way, which may only be pieces locked where they
+      // were since Mystic Offering opened: the seek clicks nothing, and in the locked part it
+      // finds no +0 piece after the levelled ones and ends at the end of the list.
+      if strongbox.unlockLocked, stitch.ending == .boundary, strongbox.reachedLevelled, !done,
+        interruption == nil
+      {
+        ending = await walkLocked(after: stitch)
+      }
       model.finishScan(nil)
-      ending =
-        switch stitch.ending {
-        case .boundary: strongbox.endReason ?? "Reached the end of the unlocked +0 pieces."
-        case .endOfList: "Reached the end of the list."
-        case .lostTrack(let reason): "Stopped: " + reason
-        case .belowMinimum, .stopped, nil: interruption ?? failure ?? "Stopped."
-        }
       if interruption != nil {
         ending += " If you changed the offering yourself, check it before offering."
       }
@@ -142,6 +158,49 @@ extension InventoryScanner {
     model.banner?(
       tally.unjudged == 0
         ? "Ticked \(tally.offered) Fodder" : "Check the offering: not all of it was judged")
+  }
+
+  /// Why a walk ended.
+  private func endingReason(_ stitch: InventoryStitch, _ error: Error?) -> String {
+    let failure: String? =
+      if let error, !(error is CancellationError) { error.localizedDescription } else { nil }
+    return switch stitch.ending {
+    case .boundary: strongbox.endReason ?? "Reached the end of the unlocked +0 pieces."
+    case .endOfList: "Reached the end of the list."
+    case .lostTrack(let reason): "Stopped: " + reason
+    case .belowMinimum, .stopped, nil: interruption ?? failure ?? "Stopped."
+    }
+  }
+
+  /// Scrolls past the unlocked levelled pieces by their labels, clicking none, to where the
+  /// locked pieces start, +0 first, and walks those as it walked the unlocked ones. Returns why
+  /// it ended.
+  private func walkLocked(after stitch: InventoryStitch) async -> String {
+    strongbox.lockedPart = true
+    strongbox.reachedLevelled = false
+    strongbox.endReason = nil
+    progress = "Scrolling past the levelled pieces to the locked ones. Move the mouse to stop."
+    log("seek: past the levelled pieces to the locked ones")
+    let seek: InventoryStitch.Seek
+    do {
+      seek = try await InventoryStitch.seekPlusZero(
+        self, down: stitch.down, linesPerRow: stitch.linesPerRow)
+    } catch {
+      let failure = error is CancellationError ? nil : error.localizedDescription
+      return interruption ?? failure ?? "Stopped."
+    }
+    switch seek {
+    case .found(let screen, let row, let column):
+      log("seek: the locked pieces start at row \(row) column \(column)")
+      let (locked, error) = await InventoryStitch.scan(
+        self, minimumLevel: 0, resumingAt: screen, row: row, column: column, down: stitch.down,
+        linesPerRow: stitch.linesPerRow)
+      return endingReason(locked, error)
+    case .endOfList:
+      return "Reached the end of the list with no locked +0 pieces after the levelled ones."
+    case .lostTrack(let reason):
+      return "Stopped: " + reason
+    }
   }
 
   /// The first screen: the grid left of the Strongbox's title, the sort bar above it and the
@@ -178,8 +237,9 @@ extension InventoryScanner {
       if card == .boundary { break }
     }
     cards += Array(repeating: .boundary, count: tiles.count - cards.count)
+    let unlocked = strongbox.tally.unlocked.count
     progress =
-      "Ticked \(strongbox.tally.offered) Fodder, locked \(strongbox.tally.lockedCount). Move the mouse to stop."
+      "Ticked \(strongbox.tally.offered) Fodder\(unlocked > 0 ? " (\(unlocked) unlocked)" : ""), locked \(strongbox.tally.lockedCount). Move the mouse to stop."
     return cards
   }
 
@@ -248,10 +308,15 @@ extension InventoryScanner {
     }
     // A label above +0 needs no click: the +0 pieces have ended.
     if let label = tile.label, label > 0 {
-      strongbox.endReason = "Reached the levelled pieces."
+      reachedLevelled()
       return .boundary
     }
     try await settleHint()
+    // A tile with no label may be none: the list has ended.
+    if tile.label == nil, try await isVacant(tile) {
+      strongbox.endReason = "Reached the end of the list."
+      return .boundary
+    }
     // Ticked already: by an earlier run stopped short, by hand, or met again in this one.
     let wasTicked = try await isTicked(tile)
     try await press(tile.point, context, flag: Self.mayBeTicked, remember: true)
@@ -263,13 +328,19 @@ extension InventoryScanner {
     }
     strongbox.ticked = after
     if after == before && !wasTicked {
-      // Nothing ticked: a locked piece.
-      let (card, image) = try await shownCard(label: tile.label, unchanged: true)
+      // Nothing ticked: a locked piece. Read without the tile's level when it may be unlocked:
+      // the card's own level and the label must each read +0.
+      let (card, image) = try await shownCard(
+        label: strongbox.unlockLocked ? nil : tile.label, unchanged: true)
       guard let image, await Self.lockState(of: image) == true else {
         // Left flagged: the tick may yet show.
         throw StrongboxError.noTick
       }
       strongbox.stray = nil
+      if strongbox.unlockLocked {
+        return try await takeLocked(
+          tile, card: fresh(card, image) ? card : .unread, expecting: before, context)
+      }
       if let key = card.key, strongboxLocked.contains(key) {
         log("passed over, locked earlier: " + describe(card))
         return card
@@ -283,6 +354,8 @@ extension InventoryScanner {
     guard after == (wasTicked ? before : before + 1) else {
       throw StrongboxError.unexpectedCount(expected: wasTicked ? before : before + 1, read: after)
     }
+    // An unlocked piece: past any locked ones met so far.
+    if !wasTicked { strongbox.inLocked = false }
     // The tick is on this tile. The card is its own unless the click left the last one up.
     guard try await isTicked(tile) else { throw StrongboxError.noMinus }
     let card = try await freshCard(label: tile.label)
@@ -330,11 +403,127 @@ extension InventoryScanner {
     case .untickAndEnd:
       try await untick(tile, expecting: without, context)
       strongbox.stray = nil
-      strongbox.endReason = "Reached the levelled pieces."
+      reachedLevelled()
       return .boundary
     }
     strongbox.stray = nil
     return card
+  }
+
+  /// The walk has come to a levelled piece, so the +0 pieces of its part of the list have ended.
+  private func reachedLevelled() {
+    strongbox.reachedLevelled = true
+    strongbox.endReason =
+      strongbox.lockedPart || strongbox.inLocked
+      ? "Reached the locked levelled pieces." : "Reached the levelled pieces."
+  }
+
+  /// A locked piece whose card shows, when Loupe may unlock Fodder: unlocked and ticked when its
+  /// verdict is Fodder, otherwise left locked. `card` is unread unless the click brought it up.
+  private func takeLocked(
+    _ tile: InventoryStitch.Tile, card: InventoryStitch.Card, expecting count: Int,
+    _ context: ScanContext
+  ) async throws -> InventoryStitch.Card {
+    // A piece a run locked since launch may sit among the unlocked ones; any other is taken
+    // for the start of the locked ones.
+    if !(card.key.map { strongboxLocked.contains($0) } ?? false) { strongbox.inLocked = true }
+    var verdict: VerdictKind?
+    if case .read(let artifact) = card, artifact.rarity == 5, artifact.level == 0 {
+      let (pool, roles) = (strongbox.pool, strongbox.roles)
+      verdict = await Task.detached(priority: .userInitiated) {
+        Self.verdict(for: artifact, pool: pool, roles: roles)
+      }.value
+    }
+    let choice = Strongbox.lockedChoice(for: card, label: tile.label, verdict: verdict)
+    log(
+      "locked tile label \(tile.label.map { "+\($0)" } ?? "-") card " + describe(card)
+        + " verdict " + (verdict?.rawValue ?? "-") + " \(choice)")
+    switch choice {
+    case .end:
+      reachedLevelled()
+      return .boundary
+    case .keepLocked:
+      strongbox.tally.keptLocked += 1
+    case .unlock:
+      guard case .read(let artifact) = card else { return card }
+      let name = "\(artifact.setName) \(artifact.slot.label.lowercased())"
+      try await unlockAndTick(tile, key: card.key, name: name, expecting: count, context)
+    }
+    return card
+  }
+
+  /// Unlocks the locked piece whose card shows, with the card's lock button, then ticks its
+  /// tile. Unlocking changes no count, so the button turning tells it took; the tick must then
+  /// add one. From the unlock click until the tick shows, the piece is named in the summary as
+  /// unlocked and unticked.
+  private func unlockAndTick(
+    _ tile: InventoryStitch.Tile, key: String?, name: String, expecting count: Int,
+    _ context: ScanContext
+  ) async throws {
+    guard let image = await model.capture.nextFrame(),
+      let button = await Task.detached(operation: { StrongboxReader.lockButton(in: image) }).value,
+      button.locked == true
+    else { throw StrongboxError.noLockButton }
+    // Still the card that was judged.
+    guard let judged = cardPicture, let now = cardView?.picture(of: image),
+      (GrayImage.largestBlockDifference(judged, now, block: 6) ?? 99) < 10
+    else { throw StrongboxError.cardChanged }
+    try await press(button.center, context)
+    strongbox.tally.unlockedUnticked = PendingUnlock(name: name, confirmed: false)
+    strongbox.hintWatch = true
+    // The card's lock turns, unless a dialog comes up over it.
+    var turned = false
+    var last: CGImage?
+    let deadline = ProcessInfo.processInfo.systemUptime + 1.5
+    while ProcessInfo.processInfo.systemUptime < deadline {
+      try checkSharing()
+      guard let frame = await model.capture.nextFrame() else { continue }
+      if StrongboxReader.showsDialog(frame, gridRight: strongbox.gridRight) {
+        throw StrongboxError.hint
+      }
+      last = frame
+      if StrongboxReader.lockState(in: frame, at: button.center) == false {
+        turned = true
+        break
+      }
+    }
+    if !turned {
+      // The button may have moved: Vision finds it again.
+      guard let last else { throw StrongboxError.unlockDidntTake }
+      if await Task.detached(operation: { StrongboxReader.showsHint(last) }).value {
+        throw StrongboxError.hint
+      }
+      guard await Self.lockState(of: last) == false else { throw StrongboxError.unlockDidntTake }
+      log("unlock: the button showed unlocked only to Vision")
+    }
+    strongbox.tally.unlockedUnticked?.confirmed = true
+    if let key { strongboxLocked.remove(key) }
+    // Unlocking ticks nothing.
+    guard let held = try await settledCount(from: count, within: 0.5) else {
+      throw StrongboxError.count
+    }
+    guard held == count else {
+      throw StrongboxError.unexpectedCount(expected: count, read: held)
+    }
+    // A Hint could fade in too faintly for the pixels: Vision looks before the tick.
+    try await lookForLateHint()
+    try await checkForHint()
+    try await press(tile.point, context, flag: Self.mayBeTicked)
+    guard let after = try await settledCount(from: count, within: 2) else {
+      throw StrongboxError.count
+    }
+    strongbox.ticked = after
+    guard after == count + 1 else {
+      throw after == count
+        ? StrongboxError.noTick : StrongboxError.unexpectedCount(expected: count + 1, read: after)
+    }
+    // The count bears the tick out.
+    strongbox.tally.unlockedUnticked = nil
+    strongbox.tally.offered += 1
+    strongbox.tally.unlocked.append(name)
+    log("unlocked and ticked: " + name)
+    guard try await isTicked(tile) else { throw StrongboxError.noMinus }
+    strongbox.stray = nil
   }
 
   /// The stray tick's message from a click until the count shows what it did.
@@ -483,6 +672,22 @@ extension InventoryScanner {
     }
   }
 
+  /// Whether a tile is vacant, by the pale strip under it, on a frame from now.
+  private func isVacant(_ tile: InventoryStitch.Tile) async throws -> Bool {
+    try checkSharing()
+    guard let grid = known, let image = await model.capture.nextFrame() else {
+      throw StrongboxError.count
+    }
+    // The strip runs through the level label, below the point clicked.
+    let y = tile.point.y + 0.35 * grid.rowPitch
+    let area = CGRect(
+      x: tile.point.x - 0.3 * grid.columnPitch, y: y - 0.009, width: 0.6 * grid.columnPitch,
+      height: 0.018)
+    guard let share = GridReader.stripShare(in: image, area: area) else { return false }
+    if share < 0.2 { log("vacant tile: strip share \(format(share))") }
+    return share < 0.2
+  }
+
   /// Whether a tile shows ticked, by its red −, on a frame from now.
   private func isTicked(_ tile: InventoryStitch.Tile) async throws -> Bool {
     try checkSharing()
@@ -504,14 +709,21 @@ extension InventoryScanner {
     -> InventoryStitch.Card
   {
     let (card, image) = try await shownCard(label: label, unchanged: unchanged)
-    guard card.key != nil, let image, let before = strongbox.beforeClick,
+    return fresh(card, image) ? card : .unread
+  }
+
+  /// Whether `card`, read from `image`, is one the last tile click brought up: the top of the
+  /// card panel looks other than just before the click.
+  private func fresh(_ card: InventoryStitch.Card, _ image: CGImage?) -> Bool {
+    guard card.key != nil else { return false }
+    guard let image, let before = strongbox.beforeClick,
       let after = strongbox.cardTop?.picture(of: image),
       (GrayImage.largestBlockDifference(before, after, block: 6) ?? 0) > 20
     else {
-      if card.key != nil { log("card: the panel didn't change with the click, so not judged") }
-      return .unread
+      log("card: the panel didn't change with the click, so not judged")
+      return false
     }
-    return card
+    return true
   }
 
   /// The card shown once it has held still for a moment, and the frame. Only frames after the
@@ -769,6 +981,7 @@ enum StrongboxReader {
     GridReader.recognize(image).contains {
       $0.text.localizedCaseInsensitiveContains("show again")
         || $0.text.localizedCaseInsensitiveContains("has been locked")
+        || $0.text.localizedCaseInsensitiveContains("has been unlocked")
     }
   }
 }

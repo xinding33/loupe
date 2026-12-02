@@ -60,6 +60,11 @@ public struct InventoryStitch: Sendable {
   public private(set) var ending: Ending?
   /// A vacant tile showed where the list ends.
   public private(set) var endSeen = false
+  /// Which way the wheel turns the list down, as `CGEvent` counts lines; nil when the list
+  /// doesn't scroll, or the scan didn't find out.
+  public private(set) var down: Int?
+  /// Wheel lines a row, as the scan last measured it.
+  public private(set) var linesPerRow = guessedLinesPerRow
 
   public init(columns: Int, minimumLevel: Int = 1) {
     precondition(columns > 0)
@@ -192,6 +197,10 @@ public struct InventoryStitch: Sendable {
   /// Turns the wheel `lines` lines, positive as `CGEvent` counts up, and returns whether the
   /// grid moved.
   func scroll(_ lines: Int) async throws -> Bool
+  /// How many rows the last scroll moved the list, either way, as the app measured it from
+  /// pictures: infinity when the pictures couldn't tell, as after a long scroll, and nil when
+  /// the app doesn't measure.
+  var lastScrollRows: Double? { get }
   func pause(_ seconds: Double) async throws
   func log(_ line: String)
 }
@@ -203,6 +212,8 @@ extension InventoryStitchGame {
   }
 
   public var done: Bool { false }
+
+  public var lastScrollRows: Double? { nil }
 }
 
 extension InventoryStitch {
@@ -241,6 +252,185 @@ extension InventoryStitch {
       stopped.finish(.stopped)
       return (stopped, error)
     }
+  }
+
+  /// Reads on from part way down the list, where it shows now, rather than from the top: from
+  /// the tile at `column` of `screen`'s row `row`, the tiles before it in that row taken as
+  /// unread without a click. `down` and `linesPerRow` are what an earlier scan of the same list
+  /// found, as `seekPlusZero` hands on.
+  @MainActor public static func scan(
+    _ game: some InventoryStitchGame, minimumLevel: Int = 1, resumingAt screen: Screen,
+    row: Int, column: Int, down: Int?, linesPerRow: Double
+  ) async -> (InventoryStitch, Error?) {
+    let columns = screen.rows.first?.count ?? 1
+    var stitch: InventoryStitch? = InventoryStitch(
+      columns: max(1, columns), minimumLevel: minimumLevel)
+    stitch!.down = down
+    stitch!.linesPerRow = linesPerRow
+    do {
+      guard screen.rows.indices.contains(row), screen.rows[row].indices.contains(column) else {
+        stitch!.finish(.lostTrack("Couldn't find the tile to start from."))
+        return (stitch!, nil)
+      }
+      // The tiles before it in its row, by their place among the row's tiles that aren't vacant.
+      let skip = screen.rows[row][..<column].filter { !$0.vacant }.count
+      try await walk(
+        game, from: screen, firstRow: row, skipping: skip, resumed: true, down: down,
+        into: &stitch)
+      return (stitch!, nil)
+    } catch {
+      stitch!.finish(.stopped)
+      return (stitch!, error)
+    }
+  }
+
+  /// Where `seekPlusZero` got to.
+  public enum Seek: Equatable, Sendable {
+    /// The tile at `column` of the screen's row `row` is the first +0 one after levelled ones.
+    case found(Screen, row: Int, column: Int)
+    /// The list ended with no +0 piece after the levelled ones.
+    case endOfList
+    case lostTrack(String)
+  }
+
+  /// From a screen partway down the list, scrolls down to the first +0 piece after a levelled
+  /// one, by the labels under the tiles alone: it clicks nothing. In the Strongbox, sorted by
+  /// Base EXP, the unlocked pieces come first, +0 before levelled, then the locked ones the same
+  /// way, so that's where the locked pieces start.
+  ///
+  /// It scrolls two rows at a time, at most two fewer than a screen shows, enough that every
+  /// pair of tiles side by side in the list shows together on some screen, and checks each
+  /// scroll by the labels: the new
+  /// screen's top row must read as one of the rows below the old screen's top, and the scroll,
+  /// if the app could measure it, mustn't have gone much further than asked. One that fails
+  /// either may have gone too far, so it's taken back and tried at half the distance, down to a
+  /// row.
+  /// A screen that starts with a +0 piece, once one has started with a levelled one, went past
+  /// where they start, or just to it, and it backs up a row at a time until a screen shows them start.
+  /// Once a screen shows them start below its second row, it scrolls that row up to the second,
+  /// a few tries at most, so the walk that reads them on has the rows below to find its place
+  /// by, much as from the top of the list.
+  @MainActor public static func seekPlusZero(
+    _ game: some InventoryStitchGame, down: Int?, linesPerRow: Double
+  ) async throws -> Seek {
+    let lost = Seek.lostTrack("Couldn't find where the +0 pieces start again.")
+    let gone = Seek.lostTrack("The grid is no longer on screen.")
+    guard var screen = try await game.screen(), !screen.rows.isEmpty else { return gone }
+    let row = max(1, Int(linesPerRow.rounded()))
+    var levelledSeen = false
+    var backed = 0
+    var aligned = 0
+    for _ in 0..<2000 {
+      if let (found, column) = plusZeroAfterLevelled(in: screen) {
+        guard found > 1, let down, aligned < 3 else {
+          return .found(screen, row: found, column: column)
+        }
+        aligned += 1
+        game.log("seek: the +0 pieces start in row \(found); scrolling it up")
+        // To the second row: to the top, a scroll a little further than measured would cut the
+        // row off under the bar above the grid.
+        let lines = max(1, Int((Double(found - 1) * linesPerRow).rounded()))
+        guard try await game.scroll(down * lines) else {
+          return .found(screen, row: found, column: column)
+        }
+        guard let next = try await game.screen(), !next.rows.isEmpty else { return gone }
+        // Gone past them, up off the screen: back to where they showed.
+        if plusZeroAfterLevelled(in: next) == nil {
+          game.log("seek: that went too far; taking it back")
+          guard try await game.scroll(-down * lines),
+            let back = try await game.screen(), !back.rows.isEmpty
+          else { return gone }
+          screen = back
+          aligned = 3
+          continue
+        }
+        screen = next
+        continue
+      }
+      guard let down else { return .endOfList }
+      let labels = screen.rows.joined().filter { !$0.vacant }.compactMap(\.label)
+      if levelledSeen, labels.first == 0 {
+        // Past where they start, or just: the screen begins with +0 pieces.
+        backed += 1
+        guard backed <= 2 * screen.rows.count + 2 else { return lost }
+        game.log("seek: the screen starts with +0 pieces; backing up a row")
+        guard try await game.scroll(-down * row),
+          let next = try await game.screen(), !next.rows.isEmpty
+        else { return lost }
+        screen = next
+        continue
+      }
+      // Past the +0 pieces it started among, once a screen starts with a levelled one.
+      if let first = labels.first, first > 0 { levelledSeen = true }
+      // Two rows at most, where the app's measure of a scroll can be trusted.
+      var rows = min(2, max(1, screen.rows.count - 2))
+      while true {
+        let lines = max(1, Int((Double(rows) * linesPerRow).rounded()))
+        var moved = try await game.scroll(down * lines)
+        if !moved {
+          // The list may still be loading.
+          game.log("seek: didn't move; waiting 2s")
+          try await game.pause(2)
+          moved = try await game.scroll(down * lines)
+        }
+        guard moved else { return .endOfList }
+        guard let next = try await game.screen(), !next.rows.isEmpty else { return gone }
+        // Measured further than asked, by more than a scroll can be off, or a top row that
+        // wasn't below the old one: it may have passed what it's looking for.
+        let measured = game.lastScrollRows
+        let tooFar = measured.map { $0 > Double(rows) + 0.75 } ?? false
+        if rows == 1 || (!tooFar && follows(next, screen)) {
+          screen = next
+          break
+        }
+        game.log(
+          "seek: a scroll of \(rows) rows may have gone too far"
+            + (measured.map { String(format: " (measured %.1f)", $0) } ?? "")
+            + "; taking it back")
+        guard try await game.scroll(-down * lines) else { return lost }
+        // Back where it was, as far as the app can measure: a take-back that stopped short would
+        // leave rows between unseen.
+        if let measured, measured.isFinite, let back = game.lastScrollRows, back.isFinite {
+          var short = measured - back
+          for _ in 0..<3 where short > 0.5 {
+            let more = max(1, Int((short * linesPerRow).rounded()))
+            guard try await game.scroll(-down * more), let moved = game.lastScrollRows else {
+              break
+            }
+            short -= moved
+          }
+          guard short <= 0.5 else { return lost }
+        }
+        rows = max(1, rows / 2)
+      }
+    }
+    return lost
+  }
+
+  /// Whether `next`, a screen after a scroll down, can follow on from `screen`: its top row's
+  /// labels read as those of one of `screen`'s rows below its top. Nothing else tells how far a
+  /// scroll went without a click; rows alike in their labels pass for each other, so this only
+  /// catches a scroll that went well past what `screen` showed.
+  static func follows(_ next: Screen, _ screen: Screen) -> Bool {
+    func labels(_ row: [Tile]) -> [Int?] { row.map { $0.vacant ? -1 : $0.label } }
+    guard let top = next.rows.first else { return false }
+    return screen.rows.dropFirst().contains { labels($0) == labels(top) }
+  }
+
+  /// The first tile labelled +0 after one labelled higher on the screen, in list order.
+  static func plusZeroAfterLevelled(in screen: Screen) -> (row: Int, column: Int)? {
+    var levelled = false
+    for (row, tiles) in screen.rows.enumerated() {
+      for (column, tile) in tiles.enumerated() where !tile.vacant {
+        guard let label = tile.label else { continue }
+        if label > 0 {
+          levelled = true
+        } else if levelled {
+          return (row, column)
+        }
+      }
+    }
+    return nil
   }
 
   /// Lines a wheel turn of these takes to scroll a row, until a scroll shows how many.
@@ -286,18 +476,32 @@ extension InventoryStitch {
     // Back to the top for sure: a turn back needn't undo a turn exactly, and at the top more
     // turns up do nothing.
     if let down { _ = try await game.scroll(-down * probe * 2) }
+    result!.down = down
 
     // The first screen, read whole.
-    guard var screen = try await game.screen(), !screen.rows.isEmpty else {
+    guard let screen = try await game.screen(), !screen.rows.isEmpty else {
       result!.finish(.lostTrack("Couldn't find the Inventory grid."))
       return
     }
+    try await walk(
+      game, from: screen, firstRow: 0, skipping: 0, resumed: false, down: down, into: &result)
+  }
+
+  /// Reads the rows of `first`, the screen showing now, from row `firstRow` on, but for the
+  /// first `skip` tiles of that row, taken as unread without a click; then scrolls on down and
+  /// reads the rest. `resumed` when the screen isn't the top of the list.
+  @MainActor private static func walk(
+    _ game: some InventoryStitchGame, from first: Screen, firstRow: Int, skipping skip: Int,
+    resumed: Bool, down: Int?, into result: inout InventoryStitch?
+  ) async throws {
+    var screen = first
     // A row that looks like the list's end, read but not added until a scroll down that
     // doesn't move the list bears it out.
     var pending: (row: [Tile], cards: [Card])?
-    for (index, row) in screen.rows.enumerated() {
+    for (index, row) in screen.rows.enumerated() where index >= firstRow {
       let outcome = try await read(
-        row, fullRowBelow: hasFullRow(screen.rows[(index + 1)...]), of: game, into: &result)
+        row, skipping: index == firstRow ? skip : 0,
+        fullRowBelow: hasFullRow(screen.rows[(index + 1)...]), of: game, into: &result)
       if outcome == .ended { return }
       if outcome == .added { continue }
       if case .lastRow(let cards) = outcome {
@@ -317,8 +521,20 @@ extension InventoryStitch {
       return
     }
 
-    var top = 0
-    var linesPerRow = guessedLinesPerRow
+    // The row read first is `firstRow` rows down the screen, so the screen's top row comes
+    // before the first row read. The first scroll goes at least as far as the first row read
+    // whole, so the row it shows first can be found among those read without clicking the
+    // tiles left unread. Until the walk has found its place once, rows above the first read
+    // weren't read, so a scroll's worth back could pass above them all, and a short scroll lands
+    // above them: it looks a row at a time either side of where it landed instead.
+    var top = -firstRow
+    var placedOnce = !resumed
+    var least =
+      skip > 0
+        || (screen.rows.indices.contains(firstRow)
+          && screen.rows[firstRow].filter({ !$0.vacant }).count < 2)
+      ? firstRow + 1 : firstRow
+    var linesPerRow = result!.linesPerRow
     var idle = 0
     while result!.ending == nil {
       if game.done {
@@ -326,8 +542,9 @@ extension InventoryStitch {
         return
       }
       // Scroll so the screen's last rows come to the top, leaving rows already read on screen
-      // to find the place by.
-      let rows = max(1, screen.rows.count - 2)
+      // to find the place by; at least as far as the first row read.
+      let rows = max(1, screen.rows.count - 2, least)
+      least = 0
       let lines = max(1, Int((Double(rows) * linesPerRow).rounded()))
       // Only turns that moved the list count toward where it should be.
       var moved = try await game.scroll(down * lines)
@@ -355,29 +572,48 @@ extension InventoryStitch {
 
       // Find the first row shown among the rows read; past them all, scroll back a scroll's
       // worth and look again. Any row read will do, so backing up too far does no harm.
+      let row = max(1, Int(linesPerRow.rounded()))
+      let tries = placedOnce ? 6 : 9
+      // Rows from where it landed, before it has found its place: 1, -1, 2, -2…
+      func offset(_ attempt: Int) -> Int {
+        attempt % 2 == 0 ? attempt / 2 + 1 : -(attempt / 2 + 1)
+      }
       var placed: Int?
       var next = screen
       var tookBack = false
-      for attempt in 0..<6 {
+      // Rows moved from where it landed, by the turns that moved the list.
+      var shifted = 0
+      for attempt in 0..<tries {
         guard let shown = try await game.screen(), let firstRow = shown.rows.first else {
           result!.finish(.lostTrack("The Inventory grid is no longer on screen."))
           return
         }
         next = shown
         let expected = top + Int((Double(turned) / linesPerRow).rounded())
-        placed = try await locate(firstRow, near: expected, in: result!, game: game)
+        placed = try await locate(
+          firstRow, near: expected, in: result!, game: game,
+          highest: resumed ? result!.minimumLevel : nil)
         game.log(
           "first row shown is row \(placed.map(String.init) ?? "unknown"), expected \(expected)")
         if placed != nil { break }
-        guard attempt < 5 else { break }
-        _ = try await game.scroll(-down * lines)
-        turned -= lines
-        tookBack = true
+        guard attempt < tries - 1 else { break }
+        if placedOnce {
+          _ = try await game.scroll(-down * lines)
+          turned -= lines
+          tookBack = true
+        } else {
+          let rows = offset(attempt) - shifted
+          if try await game.scroll(down * rows * row) {
+            turned += rows * row
+            shifted = offset(attempt)
+          }
+        }
       }
       guard let placed else {
         result!.finish(.lostTrack("Couldn't find its place in the list after scrolling."))
         return
       }
+      placedOnce = true
       if placed > top, turned > 0 {
         // Within reason of the last measure: a scroll the game took late can't throw it off.
         let measured = Double(turned) / Double(placed - top)
@@ -389,6 +625,7 @@ extension InventoryStitch {
         let most = Double(lines) / Double(max(1, result!.rows - top))
         linesPerRow = max(1, min(linesPerRow, 0.8 * most))
       }
+      result!.linesPerRow = linesPerRow
       top = placed
       screen = next
 
@@ -426,12 +663,19 @@ extension InventoryStitch {
   /// of those agrees, on three tiles or more, and none disagrees. A row further off, or one not
   /// read yet, would have to share three identical pieces in the same places to pass for it.
   /// Otherwise the whole row is read and checked against every row read.
+  ///
+  /// Tiles labelled above `highest` aren't clicked: in a walk resumed partway down the list, the
+  /// tiles before where it started, which it didn't read and whose click could change them.
   @MainActor private static func locate(
     _ row: [Tile], near expected: Int, in stitch: InventoryStitch,
-    game: some InventoryStitchGame
+    game: some InventoryStitchGame, highest: Int? = nil
   ) async throws -> Int? {
     let tiles = row.filter { !$0.vacant }
-    guard !tiles.isEmpty, stitch.rows > 0 else { return nil }
+    let order = tiles.indices.filter { index in
+      guard let highest, let label = tiles[index].label else { return true }
+      return label <= highest
+    }
+    guard !order.isEmpty, stitch.rows > 0 else { return nil }
     let nearby = (max(0, expected - 2)...max(0, expected + 2)).filter { $0 < stitch.rows }
     var seen: [Card?] = Array(repeating: nil, count: tiles.count)
     // How many tiles row `index` agrees on; nil when it disagrees on one, or has none there.
@@ -449,20 +693,22 @@ extension InventoryStitch {
       return count
     }
     var clicked = 0
-    while clicked < tiles.count {
-      let batch = min(clicked == 0 ? 3 : 1, tiles.count - clicked)
-      let cards = try await game.look(Array(tiles[clicked..<(clicked + batch)]))
-      for (offset, card) in cards.enumerated() { seen[clicked + offset] = card }
-      clicked += batch
+    while clicked < order.count {
+      let batch = Array(
+        order[clicked..<(clicked + min(clicked == 0 ? 3 : 1, order.count - clicked))])
+      let cards = try await game.look(batch.map { tiles[$0] })
+      for (index, card) in zip(batch, cards) { seen[index] = card }
+      clicked += batch.count
       let fits = nearby.filter { agreeing($0) != nil }
-      if fits.count == 1, let only = fits.first, (agreeing(only) ?? 0) >= min(3, tiles.count) {
+      if fits.count == 1, let only = fits.first, (agreeing(only) ?? 0) >= min(3, order.count) {
         return only
       }
       if fits.isEmpty { break }
     }
-    if clicked < tiles.count {
-      let rest = try await game.look(Array(tiles[clicked...]))
-      for (offset, card) in rest.enumerated() { seen[clicked + offset] = card }
+    if clicked < order.count {
+      let rest = Array(order[clicked...])
+      let cards = try await game.look(rest.map { tiles[$0] })
+      for (index, card) in zip(rest, cards) { seen[index] = card }
     }
     return stitch.place(seen.map { $0 ?? .unread }, near: expected)
   }
@@ -499,12 +745,16 @@ extension InventoryStitch {
   /// to read, isn't the end: something pale under the grid fell on the rows' spacing, or a tile
   /// was misjudged. That row is left for the next screen, unadded, rather than end the scan.
   /// One that could be the end is handed back to be borne out.
+  /// The first `skip` tiles that aren't vacant are taken as unread without a click.
   @MainActor private static func read(
-    _ row: [Tile], fullRowBelow: Bool, of game: some InventoryStitchGame,
+    _ row: [Tile], skipping skip: Int = 0, fullRowBelow: Bool, of game: some InventoryStitchGame,
     into result: inout InventoryStitch?
   ) async throws -> RowOutcome {
     let tiles = row.filter { !$0.vacant }
-    let cards = try await game.read(tiles)
+    let skipped = min(skip, tiles.count)
+    let cards =
+      Array(repeating: Card.unread, count: skipped)
+      + (skipped < tiles.count ? try await game.read(Array(tiles[skipped...])) : [])
     // A tile the app didn't take ends the list there, vacant tiles or not.
     if cards.contains(.boundary) {
       for (tile, card) in zip(tiles, cards) {

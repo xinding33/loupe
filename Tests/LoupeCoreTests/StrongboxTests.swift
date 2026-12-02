@@ -77,3 +77,57 @@ private func sands(level: Int = 0, rarity: Int = 5) throws -> Artifact {
   stray.total = nil
   #expect(stray.summary(ending: "Done.").hasSuffix("check the offering before offering."))
 }
+
+@Test func onlyALockedFiveStarPlusZeroJudgedFodderIsUnlocked() throws {
+  let card = InventoryStitch.Card.read(try sands())
+  #expect(Strongbox.lockedChoice(for: card, label: 0, verdict: .fodder) == .unlock)
+  // Anything in doubt stays locked.
+  for kind in [VerdictKind.keep, .level, .review] {
+    #expect(Strongbox.lockedChoice(for: card, label: 0, verdict: kind) == .keepLocked)
+  }
+  #expect(Strongbox.lockedChoice(for: card, label: 0, verdict: nil) == .keepLocked)
+  #expect(Strongbox.lockedChoice(for: .unread, label: 0, verdict: .fodder) == .keepLocked)
+  #expect(
+    Strongbox.lockedChoice(for: .other(key: "x", level: 0), label: 0, verdict: .fodder)
+      == .keepLocked)
+  let fourStar = try Artifact(
+    setName: "Instructor", slot: .sands, main: .elementalMastery, level: 0,
+    substats: [Substat(.energyRecharge, 4.14), Substat(.critRate, 2.49)], rarity: 4)
+  #expect(Strongbox.lockedChoice(for: .read(fourStar), label: 0, verdict: .fodder) == .keepLocked)
+  // The label under the tile must read +0 too: +1 to +3 have the same rolls as +0, so a card
+  // misread as +0 could pass.
+  #expect(Strongbox.lockedChoice(for: card, label: nil, verdict: .fodder) == .keepLocked)
+  #expect(Strongbox.lockedChoice(for: card, label: 1, verdict: .fodder) == .keepLocked)
+  // A levelled locked piece means the locked +0 pieces have ended.
+  #expect(
+    Strongbox.lockedChoice(for: .read(try sands(level: 4)), label: 0, verdict: .fodder) == .end)
+}
+
+@Test func theSummaryNamesEveryPieceItUnlocked() {
+  var tally = StrongboxTally()
+  tally.offered = 5
+  tally.total = 5
+  tally.unlocked = ["Gilded Dreams sands of eon", "Emblem of Severed Fate flower of life"]
+  tally.keptLocked = 12
+  #expect(
+    tally.summary(ending: "Reached the locked levelled pieces.")
+      == "Ticked 5 Fodder pieces. 2 of them were locked, and Loupe unlocked them: Gilded Dreams "
+      + "sands of eon, Emblem of Severed Fate flower of life. The offering holds 5: 1 Strongbox, "
+      + "and 2 toward the next. Left 12 locked pieces locked. Reached the locked levelled pieces.")
+  var one = StrongboxTally()
+  one.offered = 1
+  one.total = 1
+  one.unlocked = ["Gilded Dreams sands of eon"]
+  one.unlockedUnticked = PendingUnlock(name: "Gilded Dreams plume of death", confirmed: true)
+  let summary = one.summary(ending: "Stopped: you used the mouse.")
+  #expect(
+    summary.contains("1 of them was locked, and Loupe unlocked it: Gilded Dreams sands of eon."))
+  #expect(
+    summary.contains(
+      "Unlocked the Gilded Dreams plume of death but didn't tick it: tick it or lock it again yourself."
+    ))
+  one.unlockedUnticked?.confirmed = false
+  #expect(
+    one.summary(ending: "Stopped.").contains(
+      "Pressed the lock button of the Gilded Dreams plume of death but couldn't tell it unlocked"))
+}
