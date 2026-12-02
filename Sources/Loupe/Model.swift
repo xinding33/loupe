@@ -122,6 +122,14 @@ final class Model: ObservableObject {
   /// A farming view has asked for the plan. Until then nothing is worked out, so launches and
   /// tests that never show one don't pay for it.
   private var farmingWanted = false
+  /// What the plan on screen, or the one being worked out, was worked out from.
+  private var farmingInputs: FarmingInputs?
+  /// How many times the plan has been worked out, for tests.
+  private(set) var farmingPlanBuilds = 0
+  private struct FarmingInputs: Equatable {
+    let roles: [String]
+    let finished: [Artifact]
+  }
   let capture: Capture
   let diagnostics: DiagnosticReportFlow
   /// Not `@Published`: its timestamps change on every frame, so `updateStability` announces only
@@ -255,10 +263,17 @@ final class Model: ObservableObject {
   /// Works the farming plan out again off the main thread, after the owned characters or the
   /// saved inventory change. A newer refresh replaces an older one still running.
   func refreshFarmingPlan() {
-    farmingRefresh?.cancel()
     guard farmingWanted else { return }
     let roles = FarmingPlan.roles(owned: ownedCharacters)
-    let artifacts = inventory.artifacts
+    // The plan reads only finished five-star pieces, so collecting new drops, levelling below +20
+    // and four-star pieces leave it as it is.
+    let artifacts = inventory.artifacts.filter { $0.level == 20 && $0.rarity == 5 }
+    let inputs = FarmingInputs(
+      roles: roles.map { "\($0.role.roleID)|\($0.weight)" }, finished: artifacts)
+    guard inputs != farmingInputs else { return }
+    farmingInputs = inputs
+    farmingPlanBuilds += 1
+    farmingRefresh?.cancel()
     farmingRefreshing = true
     farmingRefresh = Task { [weak self] in
       let worker = Task.detached(priority: .utility) {

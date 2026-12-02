@@ -61,7 +61,9 @@ public enum TwoPieceBonus: String, CaseIterable, Sendable {
   }
 
   /// Normalized set names, as `Artifact.setKey` gives them.
-  public var setKeys: Set<String> { Set(sets.map(Artifact.normalizeSet)) }
+  public var setKeys: Set<String> { Self.keys[self]! }
+  private static let keys = Dictionary(
+    uniqueKeysWithValues: allCases.map { ($0, Set($0.sets.map(Artifact.normalizeSet))) })
 }
 
 /// One set option of a build: a four-piece set, or two pieces each of two two-piece bonuses.

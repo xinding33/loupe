@@ -48,15 +48,19 @@ public struct ArtifactDomain: Sendable, Identifiable, Equatable {
   public static let bossSets = ["Gladiator's Finale", "Wanderer's Troupe"]
 
   public static func dropping(_ set: String) -> ArtifactDomain? {
-    let key = Artifact.normalizeSet(set)
-    return all.first { $0.sets.contains { Artifact.normalizeSet($0) == key } }
+    bySetKey[Artifact.normalizeSet(set)]
   }
 
   /// Whether a five-star piece of this set can be farmed at all, from a domain or a boss.
   static func isFiveStar(_ set: String) -> Bool {
-    dropping(set) != nil
-      || bossSets.contains { Artifact.normalizeSet($0) == Artifact.normalizeSet(set) }
+    let key = Artifact.normalizeSet(set)
+    return bySetKey[key] != nil || bossSetKeys.contains(key)
   }
+
+  private static let bySetKey = Dictionary(
+    all.flatMap { domain in domain.sets.map { (Artifact.normalizeSet($0), domain) } },
+    uniquingKeysWith: { first, _ in first })
+  private static let bossSetKeys = Set(bossSets.map(Artifact.normalizeSet))
 }
 
 /// A character the player owns, the role Loupe builds it for, and whether it's being built now.

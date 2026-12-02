@@ -130,6 +130,9 @@ public struct Artifact: Codable, Equatable, Sendable, Identifiable {
   public let rule: RollRule
   /// 5, or 4 for four-star pieces, which stop at +16 and are judged by set and main stat only.
   public let rarity: Int
+  /// The set's name lowercased, letters only, to match sets however a card or file spells them.
+  /// Grading and farming compare it for every saved piece, so it's worked out once.
+  public let setKey: String
 
   public init(
     id: UUID = UUID(), setName: String, slot: Slot, main: Stat, level: Int,
@@ -186,6 +189,7 @@ public struct Artifact: Codable, Equatable, Sendable, Identifiable {
     }
     self.id = id
     self.setName = setName.trimmingCharacters(in: .whitespacesAndNewlines)
+    self.setKey = Self.normalizeSet(self.setName)
     self.slot = slot
     self.main = main
     self.level = level
@@ -242,7 +246,6 @@ public struct Artifact: Codable, Equatable, Sendable, Identifiable {
       }.joined(separator: ",") + "|\(unactivated.map { "\($0.key.rawValue):\($0.value)" } ?? "")"
       + (rarity == 5 ? "" : "|\(rarity)*")
   }
-  public var setKey: String { Self.normalizeSet(setName) }
   public static func normalizeSet(_ text: String) -> String { text.lowercased().filter(\.isLetter) }
   public var nextCheckpoint: Int? { level < maxLevel ? (level / 4 + 1) * 4 : nil }
   public func withID(_ id: UUID) throws -> Artifact {
