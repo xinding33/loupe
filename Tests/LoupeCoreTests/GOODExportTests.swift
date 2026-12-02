@@ -11,6 +11,12 @@ import Testing
       == "NighttimeWhispersInTheEchoingWoods")
   #expect(Inventory.goodSetKey("Maréchaussée Hunter") == "MarechausseeHunter")
   #expect(Inventory.goodSetKey("  Night of the Sky's Unveiling ") == "NightOfTheSkysUnveiling")
+  // A known set gets Genshin Optimizer's key whatever the case read, since it reads a key it
+  // doesn't know as another set.
+  #expect(Inventory.goodSetKey("Gladiator's finaLe") == "GladiatorsFinale")
+  #expect(Inventory.goodSetKey("GLADIATORS FINALE") == "GladiatorsFinale")
+  // A set it doesn't list yet still gets a key of its shape.
+  #expect(Inventory.goodSetKey("A Set From Next Patch") == "ASetFromNextPatch")
   // A GOOD import saves the key itself.
   #expect(Inventory.goodSetKey("SilkenMoonsSerenade") == "SilkenMoonsSerenade")
 }

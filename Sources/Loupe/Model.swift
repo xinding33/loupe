@@ -662,7 +662,8 @@ final class Model: ObservableObject {
     guard let sweep else { return }
     reloadIfChanged()
     var next = inventory
-    let merge = next.mergeSweep(sweep.artifacts, covered: sweep.coveredLevels)
+    let merge = next.mergeSweep(
+      sweep.artifacts, covered: sweep.coveredLevels, unsettled: sweep.unsettledLevels)
     do {
       if next.artifacts != inventory.artifacts {
         try persist(next)
@@ -872,6 +873,11 @@ final class Model: ObservableObject {
     panel.allowedContentTypes = [.json]
     panel.nameFieldStringValue = "Loupe-GOOD.json"
     guard panel.runModal() == .OK, let url = panel.url else { return }
+    // Loupe can't read a GOOD file as its inventory, so writing over it would empty it.
+    guard url.resolvingSymlinksInPath() != file.resolvingSymlinksInPath() else {
+      issue = "That's Loupe's own inventory file. Save the GOOD file somewhere else."
+      return
+    }
     do {
       try inventory.exportGOOD().write(to: url, options: .atomic)
       status =

@@ -33,11 +33,15 @@ extension Inventory {
     return try encoder.encode(File(artifacts: items))
   }
 
-  /// GOOD's key for a set name: each word capitalized, without spaces, punctuation or accents,
-  /// so "Gladiator's Finale" is "GladiatorsFinale" and "Ocean-Hued Clam" "OceanHuedClam". A
-  /// name that's a key already, as GOOD imports save it, stays as it is.
+  /// GOOD's key for a set name. A set Genshin Optimizer knows gets its key whatever the name's
+  /// case, since Genshin Optimizer reads a key it doesn't know as another set. Any other is
+  /// each word capitalized, without spaces, punctuation or accents, as its keys are: "Ocean-Hued
+  /// Clam" is "OceanHuedClam".
   public static func goodSetKey(_ name: String) -> String {
-    name.folding(options: .diacriticInsensitive, locale: nil)
+    let folded = name.folding(options: .diacriticInsensitive, locale: nil)
+    if let key = knownSetKeys[Artifact.normalizeSet(folded)] { return key }
+    return
+      folded
       .split(whereSeparator: \.isWhitespace)
       .map { word in
         let letters = word.filter(\.isLetter)
@@ -45,4 +49,24 @@ extension Inventory {
       }
       .joined()
   }
+
+  /// Genshin Optimizer's set keys (`allArtifactSetKeys`, MIT), by `Artifact.normalizeSet`.
+  private static let knownSetKeys = Dictionary(
+    uniqueKeysWithValues: [
+      "ADayCarvedFromRisingWinds", "Adventurer", "ArchaicPetra", "AubadeOfMorningstarAndMoon",
+      "Berserker", "BlizzardStrayer", "BloodstainedChivalry", "BraveHeart", "CelestialGift",
+      "CrimsonWitchOfFlames", "DeepwoodMemories", "DefendersWill", "DesertPavilionChronicle",
+      "DisenchantmentInDeepShadow", "EchoesOfAnOffering", "EmblemOfSeveredFate",
+      "FinaleOfTheDeepGalleries", "FlowerOfParadiseLost", "FragmentOfHarmonicWhimsy", "Gambler",
+      "GildedDreams", "GladiatorsFinale", "GoldenTroupe", "HeartOfDepth", "HeartOfTheFurnace",
+      "HuskOfOpulentDreams", "Instructor", "Lavawalker", "LongNightsOath", "LuckyDog",
+      "MaidenBeloved", "MarechausseeHunter", "MartialArtist", "NightOfTheSkysUnveiling",
+      "NighttimeWhispersInTheEchoingWoods", "NoblesseOblige", "NymphsDream", "ObsidianCodex",
+      "OceanHuedClam", "PaleFlame", "PrayersForDestiny", "PrayersForIllumination",
+      "PrayersForWisdom", "PrayersToSpringtime", "ResolutionOfSojourner", "RetracingBolide",
+      "ScarletProof", "Scholar", "ScrollOfTheHeroOfCinderCity", "ShimenawasReminiscence",
+      "SilkenMoonsSerenade", "SongOfDaysPast", "TenacityOfTheMillelith", "TheExile",
+      "ThunderingFury", "Thundersoother", "TinyMiracle", "TravelingDoctor", "UnfinishedReverie",
+      "VermillionHereafter", "ViridescentVenerer", "VourukashasGlow", "WanderersTroupe",
+    ].map { (Artifact.normalizeSet($0), $0) })
 }

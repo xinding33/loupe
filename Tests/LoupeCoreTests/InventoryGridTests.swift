@@ -245,6 +245,14 @@ private func label(_ text: String, x: Double, y: Double) -> GridLabel {
   let partial = copy.mergeSweep([finished], covered: [])
   #expect(partial.replaced.isEmpty && partial.ambiguous.isEmpty && partial.unseen.isEmpty)
 
+  // A scan that ran to its end without covering +12 or +16: either may still be in the game,
+  // or be what was levelled, so both are listed beside the new piece and neither replaced.
+  copy = inventory
+  let unsettled = copy.mergeSweep([finished], covered: [20], unsettled: Set(0..<20))
+  #expect(unsettled.replaced.isEmpty && unsettled.added.count == 1)
+  #expect(unsettled.ambiguous.first?.earlier.sorted() == [first.id, second.id].sorted())
+  #expect(unsettled.unseen.isEmpty)
+
   // A record of a set the sweep saw, at a covered level, that it didn't see.
   copy = inventory
   let other = try piece(9, level: 16)
