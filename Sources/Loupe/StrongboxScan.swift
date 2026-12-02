@@ -36,6 +36,24 @@ struct StrongboxState {
   var lockedPart = false
   /// The walk ended at a levelled piece.
   var reachedLevelled = false
+  /// A lock, or an unlock, this run went by with no Hint through the whole wait after it. The
+  /// Hint shows on a lock until "Don't show again" is ticked, so it won't show on a later one
+  /// either. Unlocks are kept apart: their Hint may be another, not yet seen in the game.
+  var hintGone = false
+  var unlockHintGone = false
+  /// A tile this run ticked whose card was up before the click, so the click didn't change it
+  /// and it couldn't be told for the tile's own: kept ticked, to be clicked again once another
+  /// tile's card is up. And what to call it should the run stop first.
+  var held: InventoryStitch.Tile?
+  var heldNote: String?
+  /// When the last tile click was released; whether its card was the one up before it, and
+  /// that card; and whether the card the last tile taken brought up was read, and another than
+  /// before its click: then a tile held back can be clicked again with no card of another's on
+  /// its way in.
+  var clickedAt: TimeInterval?
+  var panelUnchanged = false
+  var unchangedCard: InventoryStitch.Card?
+  var cardFresh = false
 }
 
 /// Ticks Fodder on the Strongbox's Mystic Offering screen and locks the pieces worth keeping.
@@ -143,9 +161,12 @@ extension InventoryScanner {
     await Task.detached { try? await Task.sleep(for: .seconds(2)) }.value
     var tally = strongbox.tally
     tally.total = try? await settledCount(from: -1, within: 2, checked: false)
-    tally.strayTick = strongbox.stray.map {
-      "It may be " + $0 + " Untick it with its red −, or lock it, before offering."
-    }
+    let strays = [strongbox.stray, strongbox.heldNote].compactMap { $0 }
+    tally.strayTick =
+      strays.isEmpty
+      ? nil
+      : "It may be " + strays.joined(separator: " Or ")
+        + " Untick it with its red −, or lock it, before offering."
     var summary = tally.summary(ending: ending)
     if !strongbox.pool.contains(where: { $0.rarity == 5 && $0.level == 20 }) {
       summary =
@@ -231,11 +252,19 @@ extension InventoryScanner {
     -> [InventoryStitch.Card]
   {
     var cards: [InventoryStitch.Card] = []
+    var heldAt: Int?
     for tile in tiles {
       let card = try await take(tile, context)
+      if let index = heldAt {
+        // Another tile's card is up now, or the held tile is unticked unjudged, as before.
+        cards[index] = try await lookAgain(context, another: strongbox.cardFresh)
+        heldAt = nil
+      }
+      if strongbox.held != nil { heldAt = cards.count }
       cards.append(card)
       if card == .boundary { break }
     }
+    if let index = heldAt { cards[index] = try await lookAgain(context, another: false) }
     cards += Array(repeating: .boundary, count: tiles.count - cards.count)
     let unlocked = strongbox.tally.unlocked.count
     progress =
@@ -306,6 +335,7 @@ extension InventoryScanner {
       strongbox.endReason = "The offering is full."
       return .boundary
     }
+    strongbox.cardFresh = false
     // A label above +0 needs no click: the +0 pieces have ended.
     if let label = tile.label, label > 0 {
       reachedLevelled()
@@ -359,6 +389,69 @@ extension InventoryScanner {
     // The tick is on this tile. The card is its own unless the click left the last one up.
     guard try await isTicked(tile) else { throw StrongboxError.noMinus }
     let card = try await freshCard(label: tile.label)
+    if strongbox.panelUnchanged, !wasTicked, strongbox.held == nil, after < Strongbox.capacity,
+      tile.label == 0
+    {
+      // As on the first tile, when Mystic Offering opens with its card up. Clicked again once
+      // the next tile's card is up, when a click on it, ticked, only shows its card. Not when
+      // it fills the offering: no other tile's card could come up. Only a tile labelled +0:
+      // the next tile is taken before this one is judged, so judging it mustn't end the row.
+      strongbox.held = tile
+      strongbox.heldNote =
+        if case .read(let artifact) = strongbox.unchangedCard {
+          "the \(artifact.setName) \(artifact.slot.label.lowercased()) whose card was up before it was ticked."
+        } else {
+          "the piece whose card was up before it was ticked."
+        }
+      strongbox.stray = nil
+      log("card: the panel didn't change with the click; looking again after the next tile")
+      return .unread
+    }
+    return try await judge(tile, card, ticked: after, wasTicked: wasTicked, context)
+  }
+
+  /// Clicks the tile held back again, ticked, which only shows its card, and judges it as `take`
+  /// does: unread still if its card is still the one up. Only once `another` tile's card was
+  /// read, another than before its click: a card still on its way in could be taken for the
+  /// held tile's. Otherwise it's unticked unjudged, as before it was held.
+  private func lookAgain(_ context: ScanContext, another: Bool) async throws
+    -> InventoryStitch.Card
+  {
+    guard let tile = strongbox.held, let before = strongbox.ticked else {
+      throw StrongboxError.count
+    }
+    var card = InventoryStitch.Card.unread
+    if another {
+      try await settleHint()
+      guard try await isTicked(tile) else { throw StrongboxError.noMinus }
+      try await press(tile.point, context, flag: nil, remember: true)
+      guard try await settledCount(from: before, within: 0.6) == before else {
+        throw StrongboxError.count
+      }
+      card = try await freshCard(label: tile.label)
+      log("look again at the tile held back:")
+      // Labelled +0 but not on its card: a misread, not the end of the +0 pieces, which the
+      // tiles taken since would have passed.
+      if let level = card.level, level != 0 {
+        log("its card reads +\(level) though its label reads +0, so it's unticked unjudged")
+        card = .unread
+      }
+    } else {
+      log("the tile held back: no other card came up, so it's unticked unjudged")
+    }
+    strongbox.held = nil
+    // Named until it's dealt with, should the run stop first.
+    let judged = try await judge(tile, card, ticked: before, wasTicked: false, context)
+    strongbox.heldNote = nil
+    return judged
+  }
+
+  /// Keeps a ticked tile's piece as Fodder, locks it, or unticks it, by its card. `ticked` is
+  /// the count with it ticked.
+  private func judge(
+    _ tile: InventoryStitch.Tile, _ card: InventoryStitch.Card, ticked after: Int,
+    wasTicked: Bool, _ context: ScanContext
+  ) async throws -> InventoryStitch.Card {
     // The count without this piece.
     let without = after - 1
     var verdict: VerdictKind?
@@ -506,7 +599,7 @@ extension InventoryScanner {
       throw StrongboxError.unexpectedCount(expected: count, read: held)
     }
     // A Hint could fade in too faintly for the pixels: Vision looks before the tick.
-    try await lookForLateHint()
+    try await lookForLateHint(unlock: true)
     try await checkForHint()
     try await press(tile.point, context, flag: Self.mayBeTicked)
     guard let after = try await settledCount(from: count, within: 2) else {
@@ -558,13 +651,22 @@ extension InventoryScanner {
     if StrongboxReader.showsDialog(frame, gridRight: strongbox.gridRight) {
       throw StrongboxError.hint
     }
-    if remember { strongbox.beforeClick = strongbox.cardTop?.picture(of: frame) }
+    if remember {
+      strongbox.beforeClick = strongbox.cardTop?.picture(of: frame)
+      strongbox.clickedAt = nil
+    }
     let previous = strongbox.stray
     if let flag { strongbox.stray = flag }
-    do { _ = try await click(point, context) } catch {
+    let gridRight = strongbox.gridRight
+    let clear = { (frame: CGImage) throws in
+      if StrongboxReader.showsDialog(frame, gridRight: gridRight) { throw StrongboxError.hint }
+    }
+    do { _ = try await click(point, context, unless: clear) } catch {
       strongbox.stray = previous
       throw error
     }
+    // Released by now.
+    if remember { strongbox.clickedAt = ProcessInfo.processInfo.systemUptime }
   }
 
   /// Locks the piece whose card shows, which unticks it. The first lock opens the Hint, and the
@@ -617,13 +719,24 @@ extension InventoryScanner {
     try await lookForLateHint()
   }
 
-  /// The Hint follows the lock click; look once more after a moment.
-  private func lookForLateHint() async throws {
+  /// The Hint follows the lock click; look once more after a moment. Only until a lock this run
+  /// has gone by without it: the Hint shows until "Don't show again" is ticked, so a lock it
+  /// didn't follow means it's off. Vision still looks for it before the next input.
+  private func lookForLateHint(unlock: Bool = false) async throws {
+    guard !(unlock ? strongbox.unlockHintGone : strongbox.hintGone) else { return }
     await Task.detached { try? await Task.sleep(for: .milliseconds(500)) }.value
     try checkSharing()
     guard let later = await model.capture.nextFrame() else { throw StrongboxError.count }
     if StrongboxReader.showsDialog(later, gridRight: strongbox.gridRight) {
       throw StrongboxError.hint
+    }
+    try await checkForHint()
+    if unlock {
+      strongbox.unlockHintGone = true
+      log("unlock: no Hint after the first unlock, so none after later ones")
+    } else {
+      strongbox.hintGone = true
+      log("lock: no Hint after the first lock, so none after later ones")
     }
   }
 
@@ -718,14 +831,20 @@ extension InventoryScanner {
   /// Whether `card`, read from `image`, is one the last tile click brought up: the top of the
   /// card panel looks other than just before the click.
   private func fresh(_ card: InventoryStitch.Card, _ image: CGImage?) -> Bool {
+    strongbox.panelUnchanged = false
+    strongbox.unchangedCard = nil
+    strongbox.cardFresh = false
     guard card.key != nil else { return false }
     guard let image, let before = strongbox.beforeClick,
       let after = strongbox.cardTop?.picture(of: image),
       (GrayImage.largestBlockDifference(before, after, block: 6) ?? 0) > 20
     else {
+      strongbox.panelUnchanged = true
+      strongbox.unchangedCard = card
       log("card: the panel didn't change with the click, so not judged")
       return false
     }
+    strongbox.cardFresh = true
     return true
   }
 
@@ -739,18 +858,23 @@ extension InventoryScanner {
     guard let cardView else { return (.unread, nil) }
     var picture: GrayImage?
     var stillSince = ProcessInfo.processInfo.systemUptime
+    // For the log: when the first frame looked at and the last change arrived.
+    var firstLook: TimeInterval?
+    var lastChange: TimeInterval?
     var settled: CGImage?
     let deadline = ProcessInfo.processInfo.systemUptime + (unchanged ? 4 : 2)
     while ProcessInfo.processInfo.systemUptime < deadline {
       try Task.checkCancellation()
       try checkSharing()
-      guard let image = await model.capture.nextFrame(timeout: 0.5),
+      guard let (image, shown) = await model.capture.nextTimedFrame(timeout: 0.5),
         let next = cardView.picture(of: image)
       else { continue }
       let now = ProcessInfo.processInfo.systemUptime
       let still = picture.map { (GrayImage.largestBlockDifference($0, next, block: 6) ?? 99) < 10 }
       picture = next
+      if firstLook == nil { firstLook = shown }
       guard still == true else {
+        if still == false { lastChange = shown }
         stillSince = now
         continue
       }
@@ -765,6 +889,14 @@ extension InventoryScanner {
     guard let frame = settled else {
       log("card: never held still")
       return (.unread, nil)
+    }
+    if let clicked = strongbox.clickedAt {
+      let since = { (time: TimeInterval) in String(format: "%.2f", time - clicked) }
+      // A change before the first frame looked at, while the count was checked, isn't seen.
+      log(
+        "card after the release: first looked at " + (firstLook.map { since($0) + "s" } ?? "-")
+          + ", last changed " + (lastChange.map { since($0) + "s" } ?? "before that")
+          + ", read at " + since(ProcessInfo.processInfo.systemUptime) + "s")
     }
     cardPicture = picture
     let (card, note) = await Task.detached(priority: .userInitiated) {

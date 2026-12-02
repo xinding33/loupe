@@ -74,8 +74,11 @@ private func sands(level: Int = 0, rarity: Int = 5) throws -> Artifact {
   stray.total = 1
   #expect(stray.unjudged == 0)
   #expect(!stray.summary(ending: "Done.").contains("check"))
+  // A count that can't be read still names the piece a click may have ticked.
   stray.total = nil
-  #expect(stray.summary(ending: "Done.").hasSuffix("check the offering before offering."))
+  #expect(
+    stray.summary(ending: "Done.").hasSuffix(
+      "check the offering before offering. It may be the piece whose card the game shows."))
 }
 
 @Test func onlyALockedFiveStarPlusZeroJudgedFodderIsUnlocked() throws {

@@ -175,6 +175,7 @@ public struct StrongboxTally: Equatable, Sendable {
     switch unjudged {
     case nil:
       parts.append("The count couldn't be read at the end: check the offering before offering.")
+      if let strayTick { parts.append(strayTick) }
     case 0?: break
     case let extra?:
       parts.append(

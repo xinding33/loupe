@@ -552,8 +552,11 @@ final class InventoryScanner: ObservableObject {
   }
 
   /// Clicks a point in the window, once the pointer has rested on it for 60 ms. Returns when the
-  /// button went down.
-  func click(_ point: CGPoint, _ context: ScanContext) async throws -> TimeInterval {
+  /// button went down. `unless` is checked on a frame from after the rest, just before the
+  /// press, and throws to keep the button up: something the press mustn't land on.
+  func click(
+    _ point: CGPoint, _ context: ScanContext, unless: ((CGImage) throws -> Void)? = nil
+  ) async throws -> TimeInterval {
     let rest = 0.06
     let start = try target(point, context)
     // The pointer may be there already, moved on while the last card came up.
@@ -566,6 +569,12 @@ final class InventoryScanner: ObservableObject {
     // Never straight through to the press: a pause lets input of the user's, queued meanwhile,
     // stop the scan first.
     try? await Task.sleep(for: .seconds(max(0.02, rest - rested)))
+    if let unless {
+      guard let frame = await model.capture.nextFrame(timeout: 0.3) else {
+        throw InputError.captureStopped
+      }
+      try unless(frame)
+    }
     // The window may have moved while waiting, so press where the check just passed.
     let screen = try target(point, context)
     let pressed = ProcessInfo.processInfo.systemUptime
