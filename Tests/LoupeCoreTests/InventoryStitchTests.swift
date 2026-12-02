@@ -697,14 +697,16 @@ private func strongboxList(
 @MainActor @Test func aSeekPassesTheLevelledPiecesByTheirLabelsToTheNextPlusZero() async throws {
   // The locked pieces start at every column, and on rows from the top of a screen to its bottom;
   // the seek's scrolls go as far as they should, twice or three times as far; and the walk's
-  // first scroll after it twice as far. Some lists have a single row of locked +0 pieces.
+  // first scroll after it half as far, or up to 2.6 times as far. Some lists have a single row of
+  // locked +0 pieces.
   // Where every levelled piece is +4, labels alone can't tell one row from another: the app's
   // measure of the scroll catches one that jumps a single row of locked +0 pieces.
   var cases: [(levelled: Int, lockedZero: Int, seek: Double, resume: Double, allFour: Bool)] = []
   for levelled in 147...171 {
     for (lockedZero, seek, resume, allFour) in [
       (30, 1.0, 1.0, false), (30, 3.0, 1.0, false), (8, 2.0, 1.0, false), (30, 1.0, 2.0, false),
-      (30, 1.0, 0.5, false), (8, 2.0, 1.0, true), (8, 3.0, 1.0, true),
+      (30, 1.0, 0.5, false), (8, 2.0, 1.0, true), (8, 3.0, 1.0, true), (30, 1.0, 1.6, false),
+      (30, 1.0, 2.6, false),
     ] {
       cases.append((levelled, lockedZero, seek, resume, allFour))
     }

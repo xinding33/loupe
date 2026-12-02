@@ -568,7 +568,9 @@ extension InventoryStitch {
       // least: a turn of a line or two may move the list too little to tell, and a list that
       // seems not to move is taken to have ended. And at least as far as the first row read.
       var rows: Double
-      if let depth = screen.depth {
+      // Not before a resumed walk has found its place once: the screen it started from may not
+      // show the rows read whole to aim by.
+      if let depth = screen.depth, placedOnce {
         rows = max(1, Double(result!.rows - 2) - clearance - (Double(top) - depth))
       } else {
         rows = Double(max(1, screen.rows.count - 2))
@@ -664,7 +666,9 @@ extension InventoryStitch {
       let depths = screen.depth.flatMap { before in next.depth.map { (before, $0) } }
       if let (before, after) = depths { rowsMoved += before - after }
       if tookBack { lastMeasure = nil }
-      if placed > top, turned > 0, rowsMoved > 0.5 {
+      // Not when it had to look a row at a time either side of where it landed: those turns
+      // went both ways.
+      if placed > top, turned > 0, rowsMoved > 0.5, shifted == 0 {
         // Within reason of the last measure: a scroll the game took late can't throw it off.
         let measure = Double(turned) / rowsMoved
         let bounded = min(2 * linesPerRow, max(0.5 * linesPerRow, measure))
