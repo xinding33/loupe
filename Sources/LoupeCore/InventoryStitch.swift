@@ -125,6 +125,12 @@ public struct InventoryStitch: Sendable {
       cards.append(.unread)
       return true
     }
+    // The same for a +0 card under a levelled label when +0 pieces are read too: the same
+    // lines can add up at either level, so neither can be trusted.
+    if card.level == 0, let label, label > 0 {
+      cards.append(.unread)
+      return true
+    }
     cards.append(card)
     return true
   }
@@ -157,6 +163,15 @@ public struct InventoryStitch: Sendable {
       covered.subtract(min(above, below)...max(above, below))
     }
     return covered
+  }
+
+  /// The levels a scan that ran to its end didn't cover: those below the minimum, those of
+  /// unread tiles, and those at the end of a list seen to stop without a vacant tile. A saved
+  /// record at one of them may still be in the game, or may be the earlier record of a piece
+  /// read at a higher level, so `Inventory.mergeSweep` lists it beside such a piece.
+  public var unsettledLevels: Set<Int> {
+    guard ending?.isComplete == true else { return [] }
+    return Set(0...20).subtracting(coveredLevels)
   }
 }
 

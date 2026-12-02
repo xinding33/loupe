@@ -454,3 +454,45 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
   let c = try (8..<12).map { InventoryStitch.Card.read(try piece($0, level: 20)) }
   #expect(stitch.place(c, near: 3) == nil)
 }
+
+@MainActor @Test func aScanIncludingPlusZeroReadsToTheEndOfTheList() async throws {
+  let pieces =
+    try (0..<60).map { try piece($0, level: 20) } + (60..<75).map { try piece($0, level: 0) }
+  let (stitch, error) = await InventoryStitch.scan(Game(pieces), minimumLevel: 0)
+  #expect(error == nil)
+  #expect(stitch.ending == .endOfList)
+  #expect(stitch.endSeen)
+  #expect(stitch.artifacts == pieces)
+  #expect(stitch.coveredLevels == Set(0...20))
+  #expect(stitch.unsettledLevels.isEmpty)
+}
+
+@Test func aPlusZeroCardUnderALevelledLabelIsUnreadWhenPlusZeroIsRead() throws {
+  var stitch = InventoryStitch(columns: 8, minimumLevel: 0)
+  stitch.add(.read(try piece(1, level: 4)), label: 4)
+  stitch.add(.read(try piece(2, level: 0)), label: 1)
+  stitch.add(.read(try piece(3, level: 0)), label: 0)
+  stitch.add(.read(try piece(4, level: 0)))
+  #expect(stitch.cards.map(\.level) == [4, nil, 0, 0])
+}
+
+@Test func onlyAScanThatRanToItsEndLeavesLevelsUnsettled() throws {
+  var full = InventoryStitch(columns: 8, minimumLevel: 0)
+  full.add(.read(try piece(1, level: 4)))
+  full.add(.read(try piece(2, level: 0)))
+  // Stopped scrolling with no vacant tile: the last level isn't covered, but the scan ended.
+  full.finish(.endOfList)
+  #expect(full.coveredLevels == Set(1...20))
+  #expect(full.unsettledLevels == [0])
+
+  var levelled = InventoryStitch(columns: 8)
+  levelled.add(.read(try piece(1, level: 4)))
+  levelled.add(.read(try piece(2, level: 0)))
+  #expect(levelled.ending == .belowMinimum)
+  #expect(levelled.unsettledLevels == [0])
+
+  var stopped = InventoryStitch(columns: 8, minimumLevel: 0)
+  stopped.add(.read(try piece(1, level: 4)))
+  stopped.finish(.stopped)
+  #expect(stopped.unsettledLevels.isEmpty)
+}

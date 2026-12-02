@@ -662,7 +662,25 @@ final class Model: ObservableObject {
     guard let sweep else { return }
     reloadIfChanged()
     var next = inventory
-    let merge = next.mergeSweep(sweep.artifacts, covered: sweep.coveredLevels)
+    var merge = next.mergeSweep(
+      sweep.artifacts, covered: sweep.coveredLevels, unsettled: sweep.unsettledLevels)
+    // A listing left unresolved stays listed while its records are as they were: scanned again,
+    // the new piece is saved already, so the new scan wouldn't list it.
+    if let previous = lastScan {
+      let now = Dictionary(
+        next.artifacts.map { ($0.id, $0.signature) }, uniquingKeysWith: { first, _ in first })
+      func unchanged(_ id: UUID) -> Bool { previous.cards[id].map { now[id] == $0 } ?? false }
+      let listed = Set(merge.ambiguous.map(\.added))
+      for item in previous.merge.ambiguous
+      where unchanged(item.added) && !listed.contains(item.added) {
+        let earlier = item.earlier.filter(unchanged)
+        guard !earlier.isEmpty else { continue }
+        merge.ambiguous.append(
+          .init(added: item.added, earlier: earlier, unscanned: item.unscanned.filter(unchanged)))
+        // Listed here, as `mergeSweep` lists its own, rather than again as unseen.
+        merge.unseen.removeAll { earlier.contains($0) }
+      }
+    }
     do {
       if next.artifacts != inventory.artifacts {
         try persist(next)
@@ -864,6 +882,28 @@ final class Model: ObservableObject {
     do {
       try inventory.write(to: url)
       status = "Inventory backup exported."
+    } catch { issue = error.localizedDescription }
+  }
+  /// Saves the inventory as GOOD JSON, for Genshin Optimizer.
+  func exportGOOD() {
+    let panel = NSSavePanel()
+    panel.allowedContentTypes = [.json]
+    panel.nameFieldStringValue = "Loupe-GOOD.json"
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    // Loupe can't read a GOOD file as its inventory, so one saved as it, under any name the
+    // volume takes for it, would empty it. Its folder is never the place for one.
+    func folder(_ url: URL) -> String {
+      url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+        .lowercased()
+    }
+    guard folder(url) != folder(file) else {
+      issue = "That's Loupe's own folder. Save the GOOD file somewhere else."
+      return
+    }
+    do {
+      try inventory.exportGOOD().write(to: url, options: .atomic)
+      status =
+        "Exported \(inventory.artifacts.count) pieces as GOOD. In Genshin Optimizer, open Database and choose Import."
     } catch { issue = error.localizedDescription }
   }
   func stop() {

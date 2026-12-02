@@ -245,9 +245,43 @@ private func label(_ text: String, x: Double, y: Double) -> GridLabel {
   let partial = copy.mergeSweep([finished], covered: [])
   #expect(partial.replaced.isEmpty && partial.ambiguous.isEmpty && partial.unseen.isEmpty)
 
+  // A scan that ran to its end without covering +12 or +16: either may still be in the game,
+  // or be what was levelled, so both are listed beside the new piece and neither replaced.
+  copy = inventory
+  let unsettled = copy.mergeSweep([finished], covered: [20], unsettled: Set(0..<20))
+  #expect(unsettled.replaced.isEmpty && unsettled.added.count == 1)
+  #expect(unsettled.ambiguous.first?.earlier.sorted() == [first.id, second.id].sorted())
+  #expect(unsettled.unseen.isEmpty)
+
   // A record of a set the sweep saw, at a covered level, that it didn't see.
   copy = inventory
   let other = try piece(9, level: 16)
   let missing = copy.mergeSweep([other], covered: Set(16...20))
   #expect(missing.unseen == [gone.id])
+}
+
+@Test func aPieceThatCouldHaveComeFromAnUnscannedRecordReplacesNothing() throws {
+  // The +4 was salvaged and the +0 levelled to +8, or the other way round: a scan that doesn't
+  // read +0 can't tell, so it adds the +8 and lists both, the +0 as unscanned.
+  let start = try piece(1, level: 0)
+  let salvaged = try piece(1, level: 4)
+  var inventory = Inventory()
+  inventory.save(start)
+  inventory.save(salvaged)
+  let levelled = try piece(1, level: 8)
+  let result = inventory.mergeSweep([levelled], covered: Set(1...20), unsettled: [0])
+  #expect(result.replaced.isEmpty)
+  #expect(result.added.count == 1)
+  #expect(result.ambiguous.first?.earlier.sorted() == [start.id, salvaged.id].sorted())
+  #expect(result.ambiguous.first?.unscanned == [start.id])
+  #expect(result.unseen.isEmpty)
+  #expect(inventory.artifacts.count == 3)
+
+  // With +0 out of the question, the +4 is the only record it could have been.
+  var covered = Inventory()
+  covered.save(start)
+  covered.save(salvaged)
+  let settled = covered.mergeSweep([levelled], covered: Set(1...20))
+  #expect(settled.replaced == [salvaged.id])
+  #expect(settled.ambiguous.isEmpty)
 }
