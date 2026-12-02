@@ -38,8 +38,9 @@ Scars and invariants only. Anything a grep or `--help` can tell you doesn't go h
 - No login item. It's a tool you open to play.
 - One copy at a time, release or development: `SingleCopy` offers to quit the open one, since each
   saves its whole inventory over the shared file.
-- Capture uses `SCContentSharingPicker`, so it needs no Screen Recording grant. Only auto-press
-  needs a permission (Accessibility).
+- Capture uses `SCContentSharingPicker`, so it needs no Screen Recording grant. Only the features
+  that send input (auto-press, Scan Inventory, Select Strongbox Fodder) need a permission
+  (Accessibility).
 - `make` wraps SwiftPM with `--disable-sandbox` and in-repo cache paths so agents can run it
   inside a sandbox. `scripts/build.sh` takes the same flags through `SWIFT_BUILD_FLAGS`.
 

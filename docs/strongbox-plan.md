@@ -58,7 +58,7 @@ Three more recordings the same night showed the red **−**, a lock on a ticked 
    mouse move from you, or when the game leaves the front. A leftover one or two past a multiple
    of three stay ticked.
 6. The summary: "Ticked 33 Fodder pieces (11 Strongboxes). Locked 4 to level, 2 to review.
-   1 unread, left unticked." It warns when no levelled pieces are saved, since verdicts compare
+   1 unread, left unticked." It warns when no +20 five-stars are saved, since verdicts compare
    with them. However it ends, it then reads the count once more and says how many ticked
    pieces it didn't judge Fodder, to check before offering.
 
@@ -94,8 +94,9 @@ The first live runs (2026-12-01) also showed:
   (0.126), and a row counts as whole only below it.
 - The card pops up level with the tile clicked, over the panel's "…through Offerings" (x 0.767).
   A set line level with that text and long enough to end near it, as "Scroll of the Hero of
-  Cinder City:" does, was read as one line with it, so the card couldn't be read. Only text
-  ending within 0.365 window heights of the slot line counts as the card's.
+  Cinder City:" does, was read as one line with it, so the card couldn't be read. Once the
+  slot line is found, the card is read again from the window cut off 0.365 window heights right
+  of it, so nothing beside the card is left to join a card line.
 
 The first lock may open the Hint dialog. The run stops there; tick **Don't show again**, confirm
 it, and run again. The first live run (2026-12-01) showed the lock waits on the Hint: the count

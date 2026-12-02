@@ -131,7 +131,7 @@ How it counts:
 
 The Artifact Strongbox, **Mystic Offering** at a Crafting Bench, turns three five-star artifacts of any set into one random piece of a set you choose. **Select Strongbox Fodder** fills the offering for you: it ticks each unlocked +0 piece whose verdict is **Fodder** and locks the ones worth keeping. You check the offering and press **Mystic Offering** yourself.
 
-1. Save your levelled pieces first, with [Scan Inventory](#scan-your-inventory): verdicts compare new pieces with them. Without any, Loupe says so in its summary.
+1. Save your levelled pieces first, with [Scan Inventory](#scan-your-inventory): verdicts compare new pieces with your +20 ones. Without any, Loupe says so in its summary.
 2. Open **Mystic Offering** and choose the set you want. Leave the sort on **Base EXP**, which lists unlocked pieces first, +0 before levelled, and scroll the list to the top.
 3. Under **Strongbox** in the main window, click **Select Strongbox Fodder**. The Controls menu and the menu bar icon have it too. Switch to the game; it starts once the game has been in front for a second.
 4. Keep your hands off the mouse and keyboard. Any key, click, scroll or mouse move stops it.

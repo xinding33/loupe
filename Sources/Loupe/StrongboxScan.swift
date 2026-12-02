@@ -131,9 +131,9 @@ extension InventoryScanner {
       "It may be " + $0 + " Untick it with its red −, or lock it, before offering."
     }
     var summary = tally.summary(ending: ending)
-    if !strongbox.pool.contains(where: { $0.rarity == 5 && $0.level > 0 }) {
+    if !strongbox.pool.contains(where: { $0.rarity == 5 && $0.level == 20 }) {
       summary =
-        "No levelled pieces are saved, so verdicts didn't compare with yours: Scan Inventory first. "
+        "No +20 five-star pieces are saved, so verdicts didn't compare with yours: Scan Inventory first. "
         + summary
     }
     log("end: " + summary)
@@ -569,9 +569,9 @@ extension InventoryScanner {
 
 /// Vision and pixel passes over the Mystic Offering screen.
 enum StrongboxReader {
-  /// How far right of its slot line the card's text may end, in multiples of the window's
-  /// height. Past it, the panel's own "…through Offerings" shows beside the card, and a long
-  /// set name ("Scroll of the Hero of Cinder City:") read as one line with it can't be read.
+  /// How far right of its slot line the card reaches, in multiples of the window's height. Past
+  /// it, the panel's own "…through Offerings" shows beside the card, and a long set name
+  /// ("Scroll of the Hero of Cinder City:") read as one line with it can't be read.
   static let cardWidth = 0.365
 
   /// The left edge of the Strongbox's title, "Artifact Strongbox: …", right of the grid; the
