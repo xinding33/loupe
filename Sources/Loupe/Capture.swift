@@ -481,12 +481,13 @@ final class Capture: NSObject, SCContentSharingPickerObserver, SCStreamDelegate 
     }
   }
 
-  /// For an inventory scan: twenty frames a second, read by the scan alone. Off restores five
-  /// frames a second for the live reader.
-  func setScanning(_ on: Bool) {
+  /// For an inventory scan or Strongbox run: `framesPerSecond`, read by the scan alone. Off
+  /// restores five frames a second for the live reader. A frame is copied out only when the scan
+  /// asks for one, about 3 ms for the whole window.
+  func setScanning(_ on: Bool, framesPerSecond: Int32 = 20) {
     guard let reader, let stream = currentStream, let config = streamConfiguration else { return }
     queue.async { reader.livePaused = on }
-    config.minimumFrameInterval = CMTime(value: 1, timescale: on ? 20 : 5)
+    config.minimumFrameInterval = CMTime(value: 1, timescale: on ? framesPerSecond : 5)
     stream.updateConfiguration(config) { _ in }
   }
 

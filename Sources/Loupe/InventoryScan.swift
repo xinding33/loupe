@@ -188,7 +188,7 @@ final class InventoryScanner: ObservableObject {
     }
     self.session = session
     // The scan reads its own frames, faster than the live reader, which pauses meanwhile.
-    model.capture.setScanning(true)
+    model.capture.setScanning(true, framesPerSecond: job == .inventory ? 60 : 20)
     installMonitor(watching: target)
     model.beginScan()
     if job == .strongbox {
@@ -316,15 +316,28 @@ final class InventoryScanner: ObservableObject {
     let settled: TimeInterval?
   }
 
+  /// How long a card or the grid must show no change to count as still. One gap between frames
+  /// at twenty a second; three at sixty.
+  static let stillHold = 0.04
+
   /// Clicks a tile and waits for its card: a picture of the card panel that differs from the
-  /// one before the click, held still across two frames. That frame is read in the background.
+  /// one before the click, held still for `stillHold`. That frame is read in the background.
   /// A card that doesn't change in a second and a half is the one before: the click didn't land,
   /// the tile was selected already, or it's an identical copy of the last.
-  private func shot(_ point: CGPoint, label: Int?, _ context: ScanContext) async throws -> Shot {
+  ///
+  /// Once the card has changed, the game has taken the click, and the pointer moves on to
+  /// `next`, so it's resting there by the time that tile is clicked.
+  private func shot(
+    _ point: CGPoint, label: Int?, next: CGPoint? = nil, _ context: ScanContext
+  ) async throws -> Shot {
     guard let cardView else { return Shot(reading: nil, settled: nil) }
     let before = cardPicture
     let pressed = try await click(point, context)
-    var changing: (image: CGImage, picture: GrayImage)?
+    var latest: (image: CGImage, picture: GrayImage)?
+    var still = StillnessWatch<GrayImage>(hold: Self.stillHold) {
+      (GrayImage.largestBlockDifference($0, $1, block: 6) ?? 99) >= 10
+    }
+    var movedOn = false
     while ProcessInfo.processInfo.systemUptime < pressed + 1.5 {
       try Task.checkCancellation()
       guard let image = await model.capture.nextFrame(timeout: 0.5),
@@ -333,27 +346,31 @@ final class InventoryScanner: ObservableObject {
         try await Task.sleep(for: .milliseconds(50))
         continue
       }
+      let now = ProcessInfo.processInfo.systemUptime
       let new = before.flatMap { GrayImage.largestBlockDifference($0, picture, block: 6) }.map {
         $0 > 20
       }
       guard new ?? true else {
-        changing = nil
+        latest = nil
+        still.reset()
         continue
       }
-      if let changing,
-        (GrayImage.largestBlockDifference(changing.picture, picture, block: 6) ?? 99) < 10
-      {
+      latest = (image, picture)
+      if !movedOn, let next {
+        post(.mouseMoved, at: try target(next, context))
+        movedOn = true
+      }
+      if still.observe(picture, at: now) {
         cardPicture = picture
         return Shot(
           reading: Task.detached(priority: .userInitiated) { Self.read(image, label: label) },
-          settled: ProcessInfo.processInfo.systemUptime - pressed)
+          settled: now - pressed)
       }
-      changing = (image, picture)
     }
     // A new card that never held still is read as it last looked.
-    guard let changing else { return Shot(reading: nil, settled: nil) }
-    cardPicture = changing.picture
-    let image = changing.image
+    guard let latest else { return Shot(reading: nil, settled: nil) }
+    cardPicture = latest.picture
+    let image = latest.image
     return Shot(
       reading: Task.detached(priority: .userInitiated) { Self.read(image, label: label) },
       settled: nil)
@@ -449,23 +466,27 @@ final class InventoryScanner: ObservableObject {
       cardPicture: card.picture(of: second), labels: labels)
   }
 
-  /// The grid's picture once it holds still: two frames in a row with nothing moved, and the
-  /// frame; `still` false when it kept moving for three seconds, and this is its last frame.
+  /// The grid's picture once it holds still, nothing moved for `stillHold`, and the frame;
+  /// `still` false when it kept moving for three seconds, and this is its last frame.
   private func settled(_ view: ScanView) async -> (
     image: CGImage, picture: GrayImage, still: Bool
   )? {
     try? await Task.sleep(for: .milliseconds(300))
     guard var image = await model.capture.nextFrame(), var picture = view.picture(of: image)
     else { return nil }
+    var still = StillnessWatch<GrayImage>(hold: Self.stillHold) {
+      GrayImage.verticalShift(from: $0, to: $1, within: -4...4) != 0
+    }
+    _ = still.observe(picture, at: ProcessInfo.processInfo.systemUptime)
     let deadline = ProcessInfo.processInfo.systemUptime + 3
     while ProcessInfo.processInfo.systemUptime < deadline {
       guard let next = await model.capture.nextFrame(), let nextPicture = view.picture(of: next)
       else { return nil }
-      if GrayImage.verticalShift(from: picture, to: nextPicture, within: -4...4) == 0 {
-        return (next, nextPicture, true)
-      }
       image = next
       picture = nextPicture
+      if still.observe(picture, at: ProcessInfo.processInfo.systemUptime) {
+        return (image, picture, true)
+      }
     }
     return (image, picture, false)
   }
@@ -520,10 +541,19 @@ final class InventoryScanner: ObservableObject {
     return screen
   }
 
-  /// Clicks a point in the window. Returns when the button went down.
+  /// Clicks a point in the window, once the pointer has rested on it for 60 ms. Returns when the
+  /// button went down.
   func click(_ point: CGPoint, _ context: ScanContext) async throws -> TimeInterval {
-    post(.mouseMoved, at: try target(point, context))
-    try? await Task.sleep(for: .milliseconds(60))
+    let rest = 0.06
+    let start = try target(point, context)
+    // The pointer may be there already, moved on while the last card came up.
+    var rested: TimeInterval = 0
+    if let lastPosted, lastPosted.point == start {
+      rested = ProcessInfo.processInfo.systemUptime - lastPosted.time
+    } else {
+      post(.mouseMoved, at: start)
+    }
+    if rested < rest { try? await Task.sleep(for: .seconds(rest - rested)) }
     // The window may have moved while waiting, so press where the check just passed.
     let screen = try target(point, context)
     let pressed = ProcessInfo.processInfo.systemUptime
@@ -729,7 +759,10 @@ extension InventoryScanner: InventoryStitchGame {
     try checkSharing()
     if job == .strongbox { return try await strongboxRead(tiles, context) }
     var shots: [Shot] = []
-    for tile in tiles { shots.append(try await shot(tile.point, label: tile.label, context)) }
+    for (index, tile) in tiles.enumerated() {
+      let next = tiles.indices.contains(index + 1) ? tiles[index + 1].point : nil
+      shots.append(try await shot(tile.point, label: tile.label, next: next, context))
+    }
     var cards: [InventoryStitch.Card?] = []
     for (index, shot) in shots.enumerated() {
       var card: InventoryStitch.Card?

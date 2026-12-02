@@ -25,8 +25,6 @@ struct StrongboxState {
   var beforeClick: GrayImage?
   /// The right edge of the grid's text.
   var gridRight = 0.5
-  /// A lock was made since the last look for the Hint.
-  var hintWatch = false
 }
 
 /// Ticks Fodder on the Strongbox's Mystic Offering screen and locks the pieces worth keeping.
@@ -205,7 +203,7 @@ extension InventoryScanner {
       }
       // Until the count bears out that the click ticked nothing, or the tick is undone.
       try await press(tile.point, context, flag: Self.mayBeTicked, remember: true)
-      guard let after = try await settledCount(from: before, within: 2) else {
+      guard let after = try await settledCount(from: before, within: 2, untilLocked: true) else {
         throw StrongboxError.count
       }
       strongbox.ticked = after
@@ -255,7 +253,10 @@ extension InventoryScanner {
     // Ticked already: by an earlier run stopped short, by hand, or met again in this one.
     let wasTicked = try await isTicked(tile)
     try await press(tile.point, context, flag: Self.mayBeTicked, remember: true)
-    guard let after = try await settledCount(from: before, within: wasTicked ? 0.6 : 2) else {
+    guard
+      let after = try await settledCount(
+        from: before, within: wasTicked ? 0.6 : 2, untilLocked: !wasTicked)
+    else {
       throw StrongboxError.count
     }
     strongbox.ticked = after
@@ -317,7 +318,6 @@ extension InventoryScanner {
       try await lockShownCard(expecting: without, key: card.key, context)
       strongbox.tally.locked[verdict!, default: 0] += 1
       strongbox.stray = nil
-      strongbox.hintWatch = true
       // It may be a piece this run credited, met again: take the credit back, so the count at
       // the end can only err toward a warning.
       if choice == .lockTicked { strongbox.tally.offered = max(0, strongbox.tally.offered - 1) }
@@ -376,6 +376,10 @@ extension InventoryScanner {
   /// lock waits on it: the count holds and the piece stays ticked until you confirm it. So the
   /// piece is remembered from the click on, and a rerun passes over it once you have confirmed.
   /// The memory only matters for a tile that shows locked.
+  ///
+  /// Once the count bears the lock out, the button and any dialog are told by their pixels, not
+  /// Vision: the button stays where it was found, and the Hint covers the gutter `showsDialog`
+  /// looks at. Vision has the last word only on a button that never shows locked.
   private func lockShownCard(expecting count: Int, key: String?, _ context: ScanContext)
     async throws
   {
@@ -394,34 +398,43 @@ extension InventoryScanner {
     strongbox.ticked = after
     // The card's lock turns, unless the Hint comes up over it.
     let deadline = ProcessInfo.processInfo.systemUptime + 1.5
+    var last: CGImage?
     while ProcessInfo.processInfo.systemUptime < deadline {
       try checkSharing()
       guard let frame = await model.capture.nextFrame() else { continue }
-      if await Task.detached(operation: { StrongboxReader.showsHint(frame) }).value {
+      if StrongboxReader.showsDialog(frame, gridRight: strongbox.gridRight) {
         throw StrongboxError.hint
       }
-      if await Self.lockState(of: frame) == true {
-        // The Hint follows the lock click; look once more after a moment.
-        await Task.detached { try? await Task.sleep(for: .milliseconds(500)) }.value
-        try checkSharing()
-        guard let later = await model.capture.nextFrame() else { throw StrongboxError.count }
-        if StrongboxReader.showsDialog(later, gridRight: strongbox.gridRight) {
-          throw StrongboxError.hint
-        }
+      last = frame
+      if StrongboxReader.lockState(in: frame, at: button.center) == true {
+        try await lookForLateHint()
         return
       }
     }
-    throw StrongboxError.lockDidntTake
+    // The button may have moved: Vision finds it again.
+    guard let last else { throw StrongboxError.lockDidntTake }
+    if await Task.detached(operation: { StrongboxReader.showsHint(last) }).value {
+      throw StrongboxError.hint
+    }
+    guard await Self.lockState(of: last) == true else { throw StrongboxError.lockDidntTake }
+    log("lock: the button showed locked only to Vision")
+    try await lookForLateHint()
   }
 
-  /// Before any input after a lock: the Hint can show a moment after a lock that took. And
-  /// before a scroll, a look for any dialog over the game.
+  /// The Hint follows the lock click; look once more after a moment.
+  private func lookForLateHint() async throws {
+    await Task.detached { try? await Task.sleep(for: .milliseconds(500)) }.value
+    try checkSharing()
+    guard let later = await model.capture.nextFrame() else { throw StrongboxError.count }
+    if StrongboxReader.showsDialog(later, gridRight: strongbox.gridRight) {
+      throw StrongboxError.hint
+    }
+  }
+
+  /// Before any input, and before a scroll, a look for any dialog over the game, such as the
+  /// Hint a moment after a lock that took.
   func settleHint() async throws {
     guard job == .strongbox else { return }
-    if strongbox.hintWatch {
-      try await checkForHint()
-      strongbox.hintWatch = false
-    }
     guard let frame = await model.capture.nextFrame() else { throw StrongboxError.count }
     if StrongboxReader.showsDialog(frame, gridRight: strongbox.gridRight) {
       throw StrongboxError.hint
@@ -541,12 +554,18 @@ extension InventoryScanner {
   /// The offering's count once the latest two frames agree, as soon as it differs from
   /// `before`; what the latest two agree on when it doesn't change within `timeout`. Nil when
   /// they don't agree or can't be read: a newer reading always outweighs an older pair.
-  func settledCount(from before: Int, within timeout: Double = 1.5, checked: Bool = true)
-    async throws -> Int?
-  {
+  ///
+  /// `untilLocked`, after a click on a tile that wasn't ticked: a locked piece can't be ticked,
+  /// so once the count agrees it hasn't changed and the clicked tile's card shows locked, it
+  /// won't change, and the wait ends there.
+  func settledCount(
+    from before: Int, within timeout: Double = 1.5, checked: Bool = true,
+    untilLocked: Bool = false
+  ) async throws -> Int? {
     guard let area = strongbox.countArea else { return nil }
     var last: Int?
     var agreed: Int?
+    var locked = LockedCardWatch()
     let deadline = ProcessInfo.processInfo.systemUptime + timeout
     while ProcessInfo.processInfo.systemUptime < deadline {
       if checked {
@@ -558,12 +577,45 @@ extension InventoryScanner {
       if let value, value == last {
         agreed = value
         if value != before { return value }
+        if untilLocked, await showsClickedCardLocked(image, watch: &locked) {
+          log("count: the card shows locked, so nothing will tick")
+          return value
+        }
       } else {
         agreed = nil
       }
       last = value
     }
     return agreed
+  }
+
+  /// What `showsClickedCardLocked` has seen of the card so far.
+  struct LockedCardWatch {
+    /// The top of the card on the last frame looked at.
+    var previous: GrayImage?
+    /// The card last asked about, so Vision looks once per card.
+    var asked: GrayImage?
+  }
+
+  /// Whether the frame shows the clicked tile's own card, locked: the top of the card panel
+  /// differs from just before the click, holds still since the frame before, and Vision finds
+  /// its lock button locked. A card still on its way in, or the last tile's left up, doesn't
+  /// count.
+  private func showsClickedCardLocked(_ image: CGImage, watch: inout LockedCardWatch) async
+    -> Bool
+  {
+    guard let cardTop = strongbox.cardTop, let before = strongbox.beforeClick,
+      let picture = cardTop.picture(of: image)
+    else { return false }
+    defer { watch.previous = picture }
+    func same(_ a: GrayImage?) -> Bool {
+      a.map { (GrayImage.largestBlockDifference($0, picture, block: 6) ?? 99) < 10 } ?? false
+    }
+    guard (GrayImage.largestBlockDifference(before, picture, block: 6) ?? 0) > 20,
+      same(watch.previous), !same(watch.asked)
+    else { return false }
+    watch.asked = picture
+    return await Self.lockState(of: image) == true
   }
 }
 
