@@ -58,6 +58,9 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
   /// Scales each scroll down, from 1 up, to vary how far the wheel goes.
   var jitter: ((Int) -> Double)?
   private(set) var scrollsDown = 0
+  /// Whether the app measures how far a scroll went, and how far the last one did.
+  var measures = false
+  private(set) var lastScrollRows: Double?
   private(set) var pauses = 0
   private(set) var reads: [Int] = []
   private(set) var lines: [String] = []
@@ -135,6 +138,9 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
     }
     let before = position
     position = min(bottom, max(0, position + move))
+    // As on the game's pictures: a move of a row and a half measures clearly, three rows don't.
+    lastScrollRows =
+      measures ? (abs(position - before) <= 2.5 ? abs(position - before) : .infinity) : nil
     return abs(position - before) > 1e-9
   }
 
@@ -495,4 +501,124 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
   stopped.add(.read(try piece(1, level: 4)))
   stopped.finish(.stopped)
   #expect(stopped.unsettledLevels.isEmpty)
+}
+
+/// The Strongbox's list sorted by Base EXP: unlocked +0 pieces, unlocked levelled ones, then
+/// the locked ones the same way.
+private func strongboxList(
+  unlockedLevelled: Int, lockedZero: Int = 30, levels: [Int] = [4, 8, 12, 16, 20]
+) throws -> (pieces: [Artifact], lockedStart: Int, lockedLevelled: Int) {
+  let unlockedZero = 20
+  var pieces = try (0..<unlockedZero).map { try piece($0, level: 0) }
+  pieces += try (0..<unlockedLevelled).map {
+    try piece(unlockedZero + $0, level: levels[$0 * levels.count / unlockedLevelled])
+  }
+  let lockedStart = pieces.count
+  pieces += try (0..<lockedZero).map { try piece(lockedStart + $0, level: 0) }
+  let lockedLevelled = pieces.count
+  pieces += try (0..<40).map {
+    try piece(lockedLevelled + $0, level: levels[$0 * levels.count / 40])
+  }
+  return (pieces, lockedStart, lockedLevelled)
+}
+
+@MainActor @Test func aSeekPassesTheLevelledPiecesByTheirLabelsToTheNextPlusZero() async throws {
+  // The locked pieces start at every column, and on rows from the top of a screen to its bottom;
+  // the seek's scrolls go as far as they should, twice or three times as far; and the walk's
+  // first scroll after it twice as far. Some lists have a single row of locked +0 pieces.
+  // Where every levelled piece is +4, labels alone can't tell one row from another: the app's
+  // measure of the scroll catches one that jumps a single row of locked +0 pieces.
+  var cases: [(levelled: Int, lockedZero: Int, seek: Double, resume: Double, allFour: Bool)] = []
+  for levelled in 147...171 {
+    for (lockedZero, seek, resume, allFour) in [
+      (30, 1.0, 1.0, false), (30, 3.0, 1.0, false), (8, 2.0, 1.0, false), (30, 1.0, 2.0, false),
+      (30, 1.0, 0.5, false), (8, 2.0, 1.0, true), (8, 3.0, 1.0, true),
+    ] {
+      cases.append((levelled, lockedZero, seek, resume, allFour))
+    }
+  }
+  for (unlockedLevelled, lockedZero, seekFactor, resumeFactor, allFour) in cases {
+    let (pieces, lockedStart, lockedLevelled) = try strongboxList(
+      unlockedLevelled: unlockedLevelled, lockedZero: lockedZero,
+      levels: allFour ? [4] : [4, 8, 12, 16, 20])
+    let game = Game(pieces)
+    game.measures = allFour
+    // The unlocked +0 pieces, up to the first levelled one.
+    game.boundary = 20
+    let (first, error) = await InventoryStitch.scan(game, minimumLevel: 0)
+    #expect(error == nil)
+    #expect(first.ending == .boundary)
+    #expect(first.down != nil)
+    let reads = game.reads.count
+    let looks = game.looks.count
+    let seekStart = game.scrollsDown
+    game.jitter = { $0 > seekStart ? seekFactor : 1 }
+    let seek = try await InventoryStitch.seekPlusZero(
+      game, down: first.down, linesPerRow: first.linesPerRow)
+    guard case .found(let screen, let row, let column) = seek else {
+      Issue.record(
+        "\(unlockedLevelled) \(lockedZero) \(seekFactor) \(resumeFactor): not found, \(seek)")
+      continue
+    }
+    let tile = screen.rows[row][column]
+    #expect(Int(tile.point.y) * Game.columns + Int(tile.point.x) == lockedStart)
+    // It clicked nothing.
+    #expect(game.reads.count == reads)
+    #expect(game.looks.count == looks)
+
+    // The locked +0 pieces, from there to the first locked levelled one.
+    let looked = game.looks.count
+    let resumeStart = game.scrollsDown
+    game.jitter = { $0 == resumeStart + 1 ? resumeFactor : 1 }
+    game.boundary = lockedLevelled
+    let (locked, lockedError) = await InventoryStitch.scan(
+      game, minimumLevel: 0, resumingAt: screen, row: row, column: column, down: first.down,
+      linesPerRow: first.linesPerRow)
+    #expect(lockedError == nil)
+    #expect(
+      locked.ending == .boundary,
+      "\(unlockedLevelled) \(lockedZero) \(seekFactor) \(resumeFactor) \(String(describing: locked.ending))"
+    )
+    #expect(locked.artifacts == Array(pieces[lockedStart..<lockedLevelled]))
+    // The tiles before it in its row are taken unread without a click, and each locked +0 piece
+    // is read once, in order.
+    let skipped = lockedStart % Game.columns
+    #expect(locked.cards.prefix(skipped).allSatisfy { $0 == .unread })
+    #expect(
+      game.reads[reads...].filter { $0 < lockedLevelled } == Array(lockedStart..<lockedLevelled))
+    // Finding its place clicks none of the levelled pieces before where it started.
+    #expect(game.looks[looked...].allSatisfy { $0 >= lockedStart })
+  }
+}
+
+@MainActor @Test func aSeekWithNoPlusZeroAfterTheLevelledPiecesEndsAtTheEndOfTheList()
+  async throws
+{
+  let pieces =
+    try (0..<20).map { try piece($0, level: 0) } + (20..<120).map { try piece($0, level: 8) }
+  let game = Game(pieces)
+  game.boundary = 20
+  let (first, _) = await InventoryStitch.scan(game, minimumLevel: 0)
+  let reads = game.reads.count
+  let seek = try await InventoryStitch.seekPlusZero(
+    game, down: first.down, linesPerRow: first.linesPerRow)
+  #expect(seek == .endOfList)
+  #expect(game.reads.count == reads)
+}
+
+@MainActor @Test func aSeekOnAListThatDoesntScrollLooksOnlyAtWhatShows() async throws {
+  // Three rows: +0, levelled, then +0 again.
+  let pieces =
+    try (0..<10).map { try piece($0, level: 0) } + (10..<14).map { try piece($0, level: 4) }
+    + (14..<20).map { try piece($0, level: 0) }
+  let game = Game(pieces)
+  let seek = try await InventoryStitch.seekPlusZero(game, down: nil, linesPerRow: 10)
+  guard case .found(let screen, let row, let column) = seek else {
+    Issue.record("not found: \(seek)")
+    return
+  }
+  let tile = screen.rows[row][column]
+  #expect(Int(tile.point.y) * Game.columns + Int(tile.point.x) == 14)
+  game.labels = [14: 4, 15: 4, 16: 4, 17: 4, 18: 4, 19: 4]
+  #expect(try await InventoryStitch.seekPlusZero(game, down: nil, linesPerRow: 10) == .endOfList)
 }
