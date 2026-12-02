@@ -163,7 +163,16 @@ From the last runs' logs, and Vision timed on 2560 by 1664 snapshots:
 - Tried and left out: reading the card from its column alone is 23% faster than the whole
   window, but changes what Vision reads, and in Scan Inventory it isn't waited on anyway.
 
-These changes are not yet timed in the game.
+Timed in the game afterwards: Scan Inventory read the same 602 pieces in 227 s, about 0.20 s a
+tile, with nothing missed and every level label agreeing with its card. Selecting fodder took
+238 s for 98 tiles, 59 of them locked: a locked tile about 2.6 s against 2.9 s before, a ticked
+one about the same 1.15 s, since the count now waits for the card to hold still. Every lock was
+told by its pixels, and locked tiles clicked to find the place after a scroll moved on at once.
+
+Left to do: the fixed 500 ms after a lock and the 0.35 s wait for a still card, both to be timed
+on a recording first; and measuring each scroll to a fraction of a row. A wheel line moves a
+little more than a tenth of a row, so the rows creep up until the top one slips under the bar,
+that screen shows four rows, and the next scroll goes one or two rows instead of three.
 
 ## Live checks so far
 
