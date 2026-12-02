@@ -101,22 +101,47 @@ import Testing
     for (left, right) in zip(track.zones, track.zones.dropFirst()) {
       #expect(abs(left.end - right.start) < 1e-9)
     }
-    #expect(track.markers.map(\.kind) == [.now, .expected, .p90, .best])
+    #expect(track.markers.map(\.kinds) == [[.now], [.expected], [.p90], [.best]])
+    #expect(track.markers.allSatisfy { $0.row != nil })
     #expect(track.markers.map(\.tier) == [.c, .a, .s, .s])
     // The highest outcome sits short of the end, so its label fits.
     #expect(track.markers.last!.position < 1)
   }
 
-  @Test func closeMarkersAlternateRowsSoLabelsDontOverlap() throws {
-    let track = try #require(
+  /// Labels shown on one row don't overlap, and none runs off the track.
+  private func expectClearLabels(_ track: GradeTrack) {
+    for row in [0, 1] {
+      let spans = track.markers.filter { $0.row == row }.map { marker in
+        let half = GradeTrack.Marker.labelWidth(marker.label) / 2
+        return (marker.labelCenter - half, marker.labelCenter + half)
+      }
+      for span in spans { #expect(span.0 >= 0 && span.1 <= 1) }
+      for (left, right) in zip(spans, spans.dropFirst()) { #expect(left.1 <= right.0) }
+    }
+  }
+
+  @Test func closeMarkersTakeTheOtherRowOrHideTheirLabel() throws {
+    let close = try #require(
       GradeTrack(
-        cutoffs: cutoffs, scores: [(.now, 1.0), (.expected, 1.1), (.p90, 1.2), (.best, 4.0)]))
-    #expect(track.markers.map(\.row) == [0, 1, 0, 0])
+        cutoffs: cutoffs, scores: [(.now, 1.0), (.expected, 1.12), (.p90, 1.22), (.best, 4.0)]))
+    #expect(close.markers.count == 4)
+    #expect(close.markers.map(\.row) == [0, 1, nil, 0])
+    expectClearLabels(close)
+    // Outcomes that tie share one marker and one label.
+    let tied = try #require(
+      GradeTrack(
+        cutoffs: cutoffs, scores: [(.now, 0), (.expected, 0), (.p90, 0), (.best, 0)]))
+    #expect(tied.markers.map(\.kinds) == [[.now, .expected, .p90, .best]])
+    #expect(tied.markers.first?.label == "now · expected · P90 · best")
+    #expect(tied.markers.first?.row == 0)
+    #expect(tied.markers.first?.emphasized == true)
+    expectClearLabels(tied)
   }
 
   @Test func trackNeedsCutoffsAndFiniteScores() {
     #expect(GradeTrack(cutoffs: [], scores: [(.final, 2)]) == nil)
     #expect(GradeTrack(cutoffs: cutoffs, scores: [(.final, .nan)]) == nil)
+    #expect(GradeTrack(cutoffs: [(.s, .nan), (.a, 1900)], scores: [(.final, 2)]) == nil)
   }
 
   @Test func gradedMatchesCarryTheirCutoffs() throws {
@@ -135,6 +160,6 @@ import Testing
     let track = try #require(
       GradeTrack(cutoffs: grades.cutoffs, potential: potential, finished: false))
     // The expected score is what the grade reads, so its marker shows the same letter.
-    #expect(track.markers.first { $0.kind == .expected }?.tier == grades.grade)
+    #expect(track.markers.first { $0.kinds.contains(.expected) }?.tier == grades.grade)
   }
 }

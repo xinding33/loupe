@@ -181,14 +181,27 @@ public struct GradeTrack: Sendable, Equatable {
     }
   }
 
+  /// One or more outcomes at the same place on the track.
   public struct Marker: Sendable, Equatable {
-    public let kind: MarkerKind
-    /// Score in `Potential` units.
+    /// The outcomes it stands for, lowest first; outcomes that tie or nearly tie share one.
+    public let kinds: [MarkerKind]
+    /// Score in `Potential` units, of the first kind.
     public let score: Double
     public let position: Double
     public let tier: ArtifactTier
-    /// 0 above the track, 1 below, so close labels don't overlap.
-    public let row: Int
+    /// 0 above the track, 1 below; nil when the label fits on neither without overlapping
+    /// another, and only the tick shows.
+    public let row: Int?
+    /// Where the label's middle goes, kept inside the track, as a fraction of its width.
+    public let labelCenter: Double
+
+    public var label: String { kinds.map(\.label).joined(separator: " · ") }
+    /// The outcome the letter is read from.
+    public var emphasized: Bool { kinds.contains(.expected) || kinds.contains(.final) }
+
+    /// The label's width as a fraction of the track, at the overlay's 9-point type on its
+    /// 336-point track.
+    public static func labelWidth(_ label: String) -> Double { 0.0135 * Double(label.count) + 0.01 }
   }
 
   public let zones: [Zone]
@@ -196,13 +209,11 @@ public struct GradeTrack: Sendable, Equatable {
 
   /// `cutoffs` are in `Profile.score` units, as `RollGrade.cutoffs` returns them; scores are in
   /// `Potential` units, a thousandth of those.
-  public init?(
-    cutoffs: RollGrade.Cutoffs, scores: [(MarkerKind, Double)], labelGap: Double = 0.16
-  ) {
-    let minimums = cutoffs.map { ($0.tier, max(0, $0.minimum / 1000)) }
-    guard !minimums.isEmpty, !scores.isEmpty,
-      scores.allSatisfy({ $0.1.isFinite }), minimums.allSatisfy({ $0.1.isFinite })
+  public init?(cutoffs: RollGrade.Cutoffs, scores: [(MarkerKind, Double)]) {
+    guard !cutoffs.isEmpty, !scores.isEmpty,
+      scores.allSatisfy({ $0.1.isFinite }), cutoffs.allSatisfy({ $0.minimum.isFinite })
     else { return nil }
+    let minimums = cutoffs.map { ($0.tier, max(0, $0.minimum / 1000)) }
     // The track runs a little past the S cutoff or the highest outcome, whichever is further.
     let top = max(minimums.map(\.1).max() ?? 0, scores.map(\.1).max() ?? 0) * 1.08
     guard top > 0 else { return nil }
@@ -217,14 +228,28 @@ public struct GradeTrack: Sendable, Equatable {
     }
     zones.append(Zone(tier: .d, start: 0, end: end))
     self.zones = zones.reversed()
-    var lastOnRow: [Double] = [-1, -1]
-    markers = scores.sorted { $0.1 < $1.1 }.map { kind, score in
+    // Outcomes within a tick's width of each other share a marker.
+    var groups: [(kinds: [MarkerKind], score: Double, position: Double)] = []
+    for (kind, score) in scores.sorted(by: { $0.1 < $1.1 }) {
       let at = position(score)
-      let row = at - lastOnRow[0] >= labelGap ? 0 : at - lastOnRow[1] >= labelGap ? 1 : 0
-      lastOnRow[row] = at
+      if let last = groups.last, at - last.position < 0.02 {
+        groups[groups.count - 1].kinds.append(kind)
+      } else {
+        groups.append(([kind], score, at))
+      }
+    }
+    // Each label takes the first row where it clears the last label there.
+    var rightEdge: [Double] = [-1, -1]
+    markers = groups.map { group in
+      let label = group.kinds.map(\.label).joined(separator: " · ")
+      let half = Marker.labelWidth(label) / 2
+      let center = min(max(group.position, half), 1 - half)
+      let row = (0..<2).first { center - half >= rightEdge[$0] + 0.01 }
+      if let row { rightEdge[row] = center + half }
       return Marker(
-        kind: kind, score: score, position: at,
-        tier: RollGrade.tier(score * 1000, cutoffs: cutoffs), row: row)
+        kinds: group.kinds, score: group.score, position: group.position,
+        tier: RollGrade.tier(group.score * 1000, cutoffs: cutoffs), row: row,
+        labelCenter: center)
     }
   }
 

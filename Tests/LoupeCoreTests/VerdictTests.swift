@@ -161,7 +161,8 @@ struct VerdictTests {
     let verdict = Self.verdict(emblem, [Self.crit, mixed])
     #expect(verdict.kind == .fodder)
     #expect(verdict.characterID == "support")
-    #expect(verdict.reason == "A for a support; supports level flowers off their set only at S")
+    #expect(
+      verdict.reason == "A for a support; off a four-piece set, supports level flowers only at S")
     // Off-set, that A is below the bar, so the crit role's D is named and scoped.
     let offSet = Self.role(
       "support", useful: [.elementalMastery], secondary: [.energyRecharge], fit: nil)
@@ -453,9 +454,46 @@ struct VerdictTests {
     #expect(fodder.kind == .fodder)
     #expect(fodder.characterID == "healer")
     #expect(fodder.reason == "Main stat fits, but no HP or Energy Recharge")
+    // A saved copy without such a line doesn't fill the gap either.
+    let savedBare = try Artifact(
+      setName: "Test", slot: .sands, main: .elementalMastery, level: 20,
+      substats: [
+        Substat(.defPercent, 5.1 * 6), Substat(.atk, 14), Substat(.atkPercent, 5.8),
+        Substat(.critDamage, 6.2),
+      ])
+    let stillOpen = Self.verdict(withER, [healer], inventory: [savedBare])
+    #expect(stillOpen.kind == .keep)
+    #expect(stillOpen.reason == "Main stat fills a gap: 0 saved Test Elemental Mastery sands")
     // A role that values nothing the piece could carry takes any copy.
     let plain = Self.role("plain", useful: [.elementalMastery])
     #expect(Self.verdict(bare, [plain]).kind == .keep)
+  }
+
+  @Test func aFinishedSupportGradeLeadsAMainStatGap() throws {
+    // Three ER rolls on a finished EM sands: A for an ER support, a main-stat fit for an EM
+    // role whose ER line counts.
+    let sands = try Artifact(
+      setName: "Test", slot: .sands, main: .elementalMastery, level: 20,
+      substats: [
+        Substat(.energyRecharge, 4.53 * 3), Substat(.critRate, 2.72), Substat(.def, 16.2 * 4),
+        Substat(.hp, 209.13),
+      ])
+    let support = Self.role("support", useful: [.energyRecharge], secondary: [.atkPercent])
+    let em = Self.role("em", useful: [.elementalMastery], secondary: [.energyRecharge])
+    let weaker = try Artifact(
+      setName: "Test", slot: .sands, main: .elementalMastery, level: 20,
+      substats: [
+        Substat(.energyRecharge, 4.53), Substat(.def, 16.2 * 5), Substat(.hp, 209.13),
+        Substat(.atk, 13.62),
+      ])
+    let ranked = Self.verdict(sands, [support, em], inventory: [weaker])
+    #expect(ranked.kind == .keep)
+    #expect(ranked.characterID == "support")
+    #expect(ranked.reason == "A for a support · beats the 1 saved Test Elemental Mastery sands")
+    // With nothing saved the A could only ask for a review, so the gap keeps it instead.
+    let empty = Self.verdict(sands, [support, em])
+    #expect(empty.kind == .keep)
+    #expect(empty.characterID == "em")
   }
 
   @Test func piecesWithoutAForecastAskForReview() throws {

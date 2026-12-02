@@ -253,7 +253,7 @@ public enum VerdictEngine {
       $0.tierRank < (leading?.tierRank ?? .max) ? $0 : nil
     }
     let gap = open.filter {
-      $0.grade == nil && $0.saved.count < $0.backups && $0.carriesAValuedLine
+      $0.grade == nil && $0.gapFillers < $0.backups && $0.carriesAValuedLine
     }.max { $0.wearRank < $1.wearRank }
     // A thin pool of sands, goblets or circlets lets a support's A or B level. Every flower and
     // plume shares one main stat, so a thin pool of them soon fills with better drops, except
@@ -277,7 +277,7 @@ public enum VerdictEngine {
             && (finished || !$0.isSupport)
         })
     let mainFit = { (role: RoleContext) in
-      "Main stat fills a gap: \(role.count(role.saved.count))"
+      "Main stat fills a gap: \(role.count(role.gapFillers))"
     }
     // Fodder names the best letter that says something about the piece and why it does not
     // count. An off-set support's letter says little: any flower with its one stat earns it. When
@@ -297,7 +297,7 @@ public enum VerdictEngine {
       guard let best else {
         // A main-stat fit with room, but no line to set this copy apart.
         if let bare = open.filter({
-          $0.grade == nil && $0.saved.count < $0.backups && !$0.carriesAValuedLine
+          $0.grade == nil && $0.gapFillers < $0.backups && !$0.carriesAValuedLine
         }).max(by: { $0.wearRank < $1.wearRank }) {
           let wanted = StatBreakdown(artifact, profile: bare.profile).reachable.map(\.label)
           let list =
@@ -328,7 +328,7 @@ public enum VerdictEngine {
           "\(grade) as an off-set \(artifact.slot.rawValue); needs \(best.offSetBar!.atOrAbove)"
       case _ where flowerOrPlume && !best.onOwnSet:
         reason =
-          "\(grade) for a support; supports level \(artifact.slot.plural) off their set only at S"
+          "\(grade) for a support; off a four-piece set, supports level \(artifact.slot.plural) only at S"
       case _ where flowerOrPlume && best.grade != .a:
         reason = "\(grade) for a support; supports level \(artifact.slot.plural) from A"
       default:
@@ -348,15 +348,14 @@ public enum VerdictEngine {
         return Verdict(
           kind: .keep, role: leading,
           reason: leading!.label + (replace.map { " · \($0)" } ?? ""))
-      case _ where gap != nil:
-        return Verdict(kind: .keep, role: gap, reason: mainFit(gap!))
       default:
         // B for a damage role, or A or B for a support: kept while it ranks among saved pieces.
+        // A main-stat gap keeps the piece when no letter does.
         let candidates: [RoleContext] = [leading, support].compactMap { $0 }
         let middle = candidates.first { (role: RoleContext) -> Bool in
           role.grade == .b || (role.isSupport && role.grade == .a)
         }
-        if let role = middle {
+        if let role = middle, !role.saved.isEmpty || gap == nil {
           let label = role.label + (role.isSupport ? " for a support" : "")
           if role.saved.isEmpty {
             return Verdict(
@@ -366,6 +365,7 @@ public enum VerdictEngine {
           let score = role.profile.score(artifact.substats)
           return Verdict(kind: .keep, role: role, reason: label + " · " + role.rank(score))
         }
+        if let gap { return Verdict(kind: .keep, role: gap, reason: mainFit(gap)) }
         if let thin {
           return Verdict(
             kind: .review, role: thin, reason: "C · only \(thin.count(thin.saved.count))")
@@ -491,6 +491,10 @@ struct RoleContext {
   /// The piece has a line the role values, or the role values no line the piece could have. A
   /// main-stat-only fit needs one to fill a gap: without, any later copy fills it as well.
   let carriesAValuedLine: Bool
+  /// Saved pieces that fill a main-stat gap: those carrying a line the role values, when a
+  /// piece of this main stat could carry one; every saved piece otherwise. A saved piece's score
+  /// counts only such lines, since a main-stat-only role's core stat is the main.
+  let gapFillers: Int
 
   init(
     _ match: CharacterMatch, artifact: Artifact, saved: [Artifact], matches: [CharacterMatch],
@@ -522,6 +526,8 @@ struct RoleContext {
       ? (artifact.isFinished ? policy.offSetFinishedBar : policy.offSetUnfinishedBar) : nil
     let lines = StatBreakdown(artifact, profile: match.profile)
     carriesAValuedLine = lines.reachable.isEmpty || !lines.present.isEmpty
+    gapFillers =
+      lines.reachable.isEmpty ? self.saved.count : self.saved.filter { $0 > 0 }.count
   }
 
   /// On its own four-piece set: only drops of this set compete with the piece.

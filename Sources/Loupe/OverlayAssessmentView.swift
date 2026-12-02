@@ -39,12 +39,13 @@ struct OverlayView: View {
           if expanded {
             StatTable(
               breakdown: breakdown, subject: breakdownSubject,
-              mainFits: model.assessmentMode == .characters ? true : nil
+              mainFits: model.assessmentMode == .characters && model.selectedMatch != nil
+                ? true : nil
             )
             .padding(8)
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
           } else {
-            StatChips(breakdown: breakdown)
+            StatChips(breakdown: breakdown, weighted: breakdownSubject != nil)
           }
         }
         if expanded {
@@ -89,15 +90,17 @@ struct OverlayView: View {
     }
   }
 
-  /// The piece's lines under the shown role's or profile's weights.
+  /// The piece's lines under the shown role's or profile's weights; unweighted when no role
+  /// takes the piece, so the reading can still be checked against the card.
   private func breakdown(_ artifact: Artifact) -> StatBreakdown? {
     if model.assessmentMode == .profile { return StatBreakdown(artifact, profile: model.profile) }
-    return model.selectedMatch.map { StatBreakdown(artifact, profile: $0.profile) }
+    return StatBreakdown(
+      artifact, profile: model.selectedMatch?.profile ?? Profile("unweighted", weights: [:]))
   }
 
-  private var breakdownSubject: String {
-    model.assessmentMode == .characters
-      ? model.selectedMatch?.characterName ?? "this role" : "this profile"
+  /// Whom the weights are for; nil when nothing weighs the lines.
+  private var breakdownSubject: String? {
+    model.assessmentMode == .characters ? model.selectedMatch?.characterName : "this profile"
   }
 
   @ViewBuilder

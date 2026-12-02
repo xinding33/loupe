@@ -230,7 +230,8 @@ a higher bar, `VerdictPolicy.offSetUnfinishedBar` and `offSetFinishedBar`,
 both S by default: an S levels an unfinished piece to +20 and keeps a finished
 one. Off-set flowers and plumes are rarer than off-set goblets, not useless.
 Below the bar the role counts for nothing: it cannot level the piece or fill a
-gap (`RoleStanding.offSetBelowBar`). 2+2 builds are not modeled. The verdict
+gap (`RoleStanding.offSetBelowBar`). A 2pc + 2pc option compares with saved
+pieces of every set granting either bonus (`ComparisonPool.twoPiece`). The verdict
 publishes each role's standing, and the shortlist lists the verdict's role
 first, which can be a covered role kept as a spare, then open roles, by grade,
 wear rank and rarity, dimming the rest. Four-star pieces mark a
@@ -250,7 +251,7 @@ the piece while its saved pool has room; it ranks below B. Since 2026-12-01 it
 keeps rather than levels an unfinished piece, since no checkpoint can change a
 grade the role doesn't give, and it needs the piece to carry a line the role
 values, such as ER or flat HP for an HP healer on an HP% sands, when the piece
-could carry one. A copy without such a line is the worst there is, and any
+could carry one. Saved copies count toward the pool only on the same terms. A copy without such a line is the worst there is, and any
 later drop fills the gap at least as well. Such a piece is Fodder: "Main stat
 fits, but no HP or Energy Recharge".
 An empty pool does not rescue a C piece, since it usually means an unscanned
@@ -285,9 +286,11 @@ of flowers to at least +4. So:
   like a main-stat-only fit. Since 2026-12-01 only saved pieces that grade at
   least as well for the support count, so crit goblets saved for a damage
   dealer don't fill a healer's pool. Supports mostly need the main stat, and those
-  slots have many main stats. Once the pool is full, only S levels. A support's
-  A ranks after a damage role's A, its B after a damage role's B, and a
-  main-stat-only fit after every letter.
+  slots have many main stats. Once the pool is full, only S levels. Unfinished,
+  the order is S, a damage role's A, a support's A, a damage role's B, a
+  support's B, a main-stat-only fit, then a C rescued by a thin pool. Finished,
+  S and A keep, then a B or support A that ranks among saved pieces, then a
+  main-stat-only fit, then a review for a B with nothing saved or a thin C.
 
 The 2026-10-22 keeper rules below are kept for reference; the replacement
 estimate still appears in Keep reasons.

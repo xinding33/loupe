@@ -32,15 +32,17 @@ struct WeightPips: View {
 /// The piece's stats as read, each marked by how much the shown role values it, and why.
 struct StatTable: View {
   let breakdown: StatBreakdown
-  /// Who the weights are for: a character's name or a profile's.
-  let subject: String
+  /// Who the weights are for: a character's name or a profile's. Nil when nothing weighs the
+  /// lines: they show as read, with their roll counts.
+  let subject: String?
   /// The main stat fits the role; a profile has no fit to show.
   var mainFits: Bool?
 
   var body: some View {
     VStack(alignment: .leading, spacing: 5) {
       HStack(alignment: .firstTextBaseline) {
-        Text("AS READ · FOR \(subject.uppercased())").font(.system(size: 8.5, weight: .semibold))
+        Text(subject.map { "AS READ · FOR \($0.uppercased())" } ?? "AS READ")
+          .font(.system(size: 8.5, weight: .semibold))
           .foregroundStyle(.secondary).lineLimit(1)
         Spacer(minLength: 4)
         Text("check against the card").font(.system(size: 9)).foregroundStyle(.tertiary)
@@ -73,25 +75,30 @@ struct StatTable: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             Text(line.stat.display(line.value)).monospacedDigit()
               .gridColumnAlignment(.trailing)
-            WeightPips(filled: line.pips)
-            Text(detail(line)).foregroundStyle(line.relevance.color)
+            if subject != nil {
+              WeightPips(filled: line.pips)
+            }
+            Text(detail(line)).foregroundStyle(subject == nil ? .secondary : line.relevance.color)
               .gridColumnAlignment(.trailing)
           }
-          .opacity(line.relevance == .unused ? 0.45 : 1)
+          .opacity(subject != nil && line.relevance == .unused ? 0.45 : 1)
           .accessibilityElement(children: .combine)
         }
       }
       .font(.caption)
-      Text(breakdown.summary(for: subject))
-        .font(.system(size: 10.5)).foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(.top, 2)
+      if let subject {
+        Text(breakdown.summary(for: subject))
+          .font(.system(size: 10.5)).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          .padding(.top, 2)
+      }
     }
   }
 
   private func detail(_ line: StatLine) -> String {
-    let rolls = line.rolls.map { " · \($0) \($0 == 1 ? "roll" : "rolls")" } ?? ""
-    return line.relevance.label + rolls
+    let rolls = line.rolls.map { "\($0) \($0 == 1 ? "roll" : "rolls")" }
+    guard subject != nil else { return rolls ?? "" }
+    return line.relevance.label + (rolls.map { " · " + $0 } ?? "")
   }
 }
 
@@ -107,11 +114,13 @@ private struct TrailingIconLabelStyle: LabelStyle {
 /// One line of the stats as read for the compact overlay, colored by what the role values.
 struct StatChips: View {
   let breakdown: StatBreakdown
+  /// False when nothing weighs the lines: every chip shows plain.
+  var weighted = true
 
   var body: some View {
     HStack(spacing: 4) {
       ForEach(Array(breakdown.lines.enumerated()), id: \.offset) { _, line in
-        let relevance = line.relevance
+        let relevance = weighted ? line.relevance : .utility
         Text(
           "\(line.stat.shortLabel) \(line.stat.display(line.value))" + (line.pending ? " · +4" : "")
         )
@@ -158,36 +167,28 @@ struct GradeTrackView: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
         .offset(y: barTop)
-        ForEach(track.markers, id: \.kind) { marker in
+        ForEach(Array(track.markers.enumerated()), id: \.offset) { _, marker in
           let x = marker.position * width
-          let emphasized = marker.kind == .expected || marker.kind == .final
+          let emphasized = marker.emphasized
           RoundedRectangle(cornerRadius: 1)
-            .fill(marker.kind == .now ? Color.secondary : Color.primary)
+            .fill(marker.kinds == [.now] ? Color.secondary : Color.primary)
             .frame(width: emphasized ? 2.5 : 1.5, height: barHeight + 6)
             .offset(x: x - (emphasized ? 1.25 : 0.75), y: barTop - 3)
-          Text(marker.kind.label)
-            .font(.system(size: 9, weight: emphasized ? .bold : .regular))
-            .foregroundStyle(emphasized ? Color.primary : .secondary)
-            .lineLimit(1).fixedSize()
-            .frame(width: 56, alignment: alignment(marker.position))
-            .offset(
-              x: labelX(marker.position, width: width),
-              y: marker.row == 0 ? 0 : barTop + barHeight + 3)
+          if let row = marker.row {
+            Text(marker.label)
+              .font(.system(size: 9, weight: emphasized ? .bold : .regular))
+              .foregroundStyle(emphasized ? Color.primary : .secondary)
+              .lineLimit(1).fixedSize()
+              .position(
+                x: marker.labelCenter * width,
+                y: row == 0 ? labelHeight / 2 : barTop + barHeight + 3 + labelHeight / 2)
+          }
         }
       }
     }
     .frame(height: labelHeight * 2 + barHeight + 6)
     .accessibilityElement()
     .accessibilityLabel(
-      track.markers.map { "\($0.kind.label) \($0.tier.rawValue)" }.joined(separator: ", "))
-  }
-
-  private func alignment(_ position: Double) -> Alignment {
-    position < 0.1 ? .leading : position > 0.9 ? .trailing : .center
-  }
-
-  private func labelX(_ position: Double, width: CGFloat) -> CGFloat {
-    let x = position * width
-    return position < 0.1 ? x - 1 : position > 0.9 ? x - 56 + 1 : x - 28
+      track.markers.map { "\($0.label) \($0.tier.rawValue)" }.joined(separator: ", "))
   }
 }
