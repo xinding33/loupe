@@ -667,6 +667,7 @@ private struct ScanReview: View {
 
   var body: some View {
     let unseen = records(report.merge.unseen)
+    let unscanned = Set(report.merge.ambiguous.flatMap(\.unscanned))
     let ambiguous = report.merge.ambiguous.compactMap { item in
       records([item.added]).first.map { ($0, records(item.earlier)) }
     }.filter { !$0.1.isEmpty }
@@ -682,7 +683,7 @@ private struct ScanReview: View {
       if !ambiguous.isEmpty {
         DisclosureGroup("\(ambiguous.count) new pieces could be a levelled saved piece") {
           Text(
-            "Each was added. Remove the saved record it came from, if one is listed; the others are still in your bag."
+            "Each was added. Loupe can't tell whether it was levelled from a saved record listed under it. Remove that record if it's the same piece. A record marked not scanned is at a level this scan didn't read, so it may well still be in your bag."
           )
           .font(.caption2).foregroundStyle(.secondary)
           .fixedSize(horizontal: false, vertical: true)
@@ -691,7 +692,10 @@ private struct ScanReview: View {
               Text("New: " + Self.describe(added)).font(.caption)
               ForEach(earlier) { record in
                 HStack {
-                  Text("Saved: " + Self.describe(record)).font(.caption)
+                  Text(
+                    (unscanned.contains(record.id) ? "Saved, not scanned: " : "Saved: ")
+                      + Self.describe(record)
+                  ).font(.caption)
                     .foregroundStyle(.secondary)
                   Spacer()
                   Button("Remove", systemImage: "trash", role: .destructive) {
@@ -729,7 +733,10 @@ private struct ScanReview: View {
     .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
   }
 
+  /// With substats, which tell apart pieces of the same set, slot and main stat.
   static func describe(_ artifact: Artifact) -> String {
-    "+\(artifact.level) \(artifact.setName) \(artifact.slot.label) · \(artifact.main.label)"
+    "+\(artifact.level) \(artifact.setName) \(artifact.slot.label) · \(artifact.main.label) · "
+      + artifact.substats.map { "\($0.key.label) \($0.key.display($0.value))" }
+      .joined(separator: ", ")
   }
 }

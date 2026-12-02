@@ -90,8 +90,17 @@ public struct Inventory: Codable, Sendable {
     var candidates = arrivals.map { arrival in
       (goneByKind[kind(arrival)] ?? []).filter { Self.couldBecome($0, arrival) }.map(\.id)
     }
+    // Records at levels the sweep didn't cover, which may or may not still be in the game.
+    let unsettledByKind = Dictionary(
+      grouping: artifacts.filter {
+        !accounted.contains($0.id) && !covered.contains($0.level) && unsettled.contains($0.level)
+      }, by: kind)
+    let unscanned = arrivals.map { arrival in
+      (unsettledByKind[kind(arrival)] ?? []).filter { Self.couldBecome($0, arrival) }.map(\.id)
+    }
     // Pair a new piece and an earlier record when each is the other's only choice, and again
-    // as pairing narrows the rest.
+    // as pairing narrows the rest. A piece that could also have come from an unscanned record
+    // isn't paired: that record is as likely its earlier self.
     var pairs: [Int: UUID] = [:]
     var changed = true
     while changed {
@@ -100,7 +109,7 @@ public struct Inventory: Codable, Sendable {
         candidates.enumerated().filter { pairs[$0.offset] == nil }.flatMap { $0.element }.map {
           ($0, 1)
         }, uniquingKeysWith: +)
-      for index in candidates.indices where pairs[index] == nil {
+      for index in candidates.indices where pairs[index] == nil && unscanned[index].isEmpty {
         guard candidates[index].count == 1, let record = candidates[index].first,
           claims[record] == 1
         else { continue }
@@ -112,10 +121,6 @@ public struct Inventory: Codable, Sendable {
       }
     }
 
-    let unsettledByKind = Dictionary(
-      grouping: artifacts.filter {
-        !accounted.contains($0.id) && !covered.contains($0.level) && unsettled.contains($0.level)
-      }, by: kind)
     var involved = Set(pairs.values)
     for (index, arrival) in arrivals.enumerated() {
       // The saved record's roll rule stands: a crafted piece levelled is still crafted.
@@ -132,11 +137,10 @@ public struct Inventory: Codable, Sendable {
       let added = (try? arrival.withID(UUID())) ?? arrival
       artifacts.append(added)
       result.added.append(added.id)
-      let earlier =
-        candidates[index]
-        + (unsettledByKind[kind(arrival)] ?? []).filter { Self.couldBecome($0, arrival) }.map(\.id)
+      let earlier = candidates[index] + unscanned[index]
       if !earlier.isEmpty {
-        result.ambiguous.append(.init(added: added.id, earlier: earlier))
+        result.ambiguous.append(
+          .init(added: added.id, earlier: earlier, unscanned: unscanned[index]))
         involved.formUnion(earlier)
       }
     }
@@ -298,6 +302,14 @@ public struct SweepMerge: Equatable, Sendable {
     public var added: UUID
     /// The saved records it could have been levelled from.
     public var earlier: [UUID]
+    /// Those of `earlier` at levels the sweep didn't cover, which may still be in the game.
+    public var unscanned: [UUID]
+
+    public init(added: UUID, earlier: [UUID], unscanned: [UUID] = []) {
+      self.added = added
+      self.earlier = earlier
+      self.unscanned = unscanned
+    }
   }
 
   /// Pieces the sweep read.
