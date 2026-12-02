@@ -113,6 +113,25 @@ card-less screens) and a real 145-piece inventory, run outside the game:
   threshold can still read differently (one digit changing in a small window).
   Nothing short of the stream's own "unchanged" is reused.
 
+## Performance, measured 2026-12-01
+
+The inventory had grown to 656 pieces with no owned characters entered, so grading weighs all
+142 roles. Measured on an optimized build outside XCTest, whose error hook slows every thrown
+error:
+
+- Grading a card (character matches and verdict) took 13 ms at +0, 24 ms at +4 to +16 and 28 ms
+  at +20, now 4 to 5 ms. Most of the time went into rebuilding each role's weights and
+  lowercasing set names on every comparison. A role now works out its weights once, an artifact
+  its set key once, and two-piece bonuses and domains look sets up in a table.
+- The farming plan took 76 ms, now 22 ms. It ran again after every saved card, but it reads only
+  finished five-star pieces, so it now runs again only when those or the characters change.
+- Loading the inventory at launch, on the main thread, took 49 ms, now 37 ms: `JSONValue` tries
+  a string first, so a string throws two errors on its way instead of six.
+- With deterministic hashing, every verdict for the 656 pieces, both farming plans tried (every
+  character, and two owned) and the inventory written back are byte-identical before and after.
+  With the usual random hashing the farming plan's chances already differed in their last digits
+  from run to run, and exact ties could swap places.
+
 Memory, and CPU with the reader disabled or buffering on, are not measured. Nor
 are the cost of capturing five frames a second and how often real frames arrive
 idle.

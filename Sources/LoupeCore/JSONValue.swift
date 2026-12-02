@@ -34,18 +34,21 @@ public enum JSONValue: Codable, Equatable, Sendable {
       self = .array(array)
     } else {
       let value = try decoder.singleValueContainer()
+      // Each failed try throws, which is slow, so strings, the commonest values, go first.
+      // A default JSONDecoder doesn't read a number or a Bool as a string. One set to read
+      // "NaN" or "Infinity" as numbers would get strings here; the inventory doesn't use one.
       if value.decodeNil() {
         self = .null
+      } else if let string = try? value.decode(String.self) {
+        self = .string(string)
       } else if let bool = try? value.decode(Bool.self) {
         self = .bool(bool)
       } else if let integer = try? value.decode(Int64.self) {
         self = .integer(integer)
       } else if let unsigned = try? value.decode(UInt64.self) {
         self = .unsigned(unsigned)
-      } else if let number = try? value.decode(Double.self) {
-        self = .number(number)
       } else {
-        self = .string(try value.decode(String.self))
+        self = .number(try value.decode(Double.self))
       }
     }
   }

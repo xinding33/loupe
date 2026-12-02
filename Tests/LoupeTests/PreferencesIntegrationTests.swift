@@ -92,3 +92,36 @@ import Testing
   second.requestFarmingPlan()
   #expect(await second.settledFarmingPlan()?.sets.map(\.set) == ["Golden Troupe"])
 }
+
+@MainActor
+@Test func onlyFinishedFiveStarPiecesReplanFarming() async throws {
+  let folder = URL.temporaryDirectory.appending(path: UUID().uuidString)
+  defer { try? FileManager.default.removeItem(at: folder) }
+  let model = Model(inventoryFile: folder.appending(path: "inventory.json"))
+  model.requestFarmingPlan()
+  _ = await model.settledFarmingPlan()
+  #expect(model.farmingPlanBuilds == 1)
+
+  // A new drop collected doesn't change what the plan reads.
+  model.inventory.save(
+    try Artifact(
+      setName: "Gilded Dreams", slot: .goblet, main: .elementalMastery, level: 0,
+      substats: [Substat(.hpPercent, 5.8), Substat(.critRate, 3.9), Substat(.def, 23)],
+      unactivated: Substat(.energyRecharge, 6.5)))
+  _ = await model.settledFarmingPlan()
+  #expect(model.farmingPlanBuilds == 1)
+
+  model.inventory.save(
+    try Artifact(
+      setName: "Golden Troupe", slot: .flower, main: .hp, level: 20,
+      substats: [
+        Substat(.critRate, 23.34), Substat(.critDamage, 7.77), Substat(.atk, 19.45),
+        Substat(.def, 23.15),
+      ]))
+  _ = await model.settledFarmingPlan()
+  #expect(model.farmingPlanBuilds == 2)
+
+  model.ownedCharacters = [OwnedCharacter(characterID: "furina")]
+  _ = await model.settledFarmingPlan()
+  #expect(model.farmingPlanBuilds == 3)
+}

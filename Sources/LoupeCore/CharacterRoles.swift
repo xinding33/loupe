@@ -63,10 +63,29 @@ public struct CharacterRole: Sendable, Identifiable {
   public let source: RoleSource
   /// False for roles generated from the archetype table rather than reviewed one by one.
   public internal(set) var isReviewed = true
+  /// Weighted rolls; see `RollWeights`. Grading reads it for every role many times over, so it's
+  /// worked out once.
+  public let profile: Profile
   public var id: String { roleID }
-  /// Weighted rolls; see `RollWeights`.
-  public var profile: Profile {
-    Profile(roleID, weights: RollWeights.weights(useful: usefulStats, secondary: secondaryStats))
+
+  init(
+    characterID: String, characterName: String, roleID: String, roleName: String,
+    mains: [Slot: [Stat]], usefulStats: [Stat], secondaryStats: [Stat], sets: [RoleSet],
+    conditions: [RoleCondition], source: RoleSource, isReviewed: Bool = true
+  ) {
+    self.characterID = characterID
+    self.characterName = characterName
+    self.roleID = roleID
+    self.roleName = roleName
+    self.mains = mains
+    self.usefulStats = usefulStats
+    self.secondaryStats = secondaryStats
+    self.sets = sets
+    self.conditions = conditions
+    self.source = source
+    self.isReviewed = isReviewed
+    profile = Profile(
+      roleID, weights: RollWeights.weights(useful: usefulStats, secondary: secondaryStats))
   }
   /// The archetype with exactly these scored stats. Every reviewed role has one.
   public var archetype: ArchetypeID? {
