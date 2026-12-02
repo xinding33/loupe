@@ -189,6 +189,22 @@ private func label(_ text: String, x: Double, y: Double) -> GridLabel {
   #expect(known.wholeRows(strips: [ys[0], ys[1], ys[3]], header: 0.17, footer: 0.92) == [0, 1])
 }
 
+/// Depth is how far a row sits below the highest it could and still be whole, in rows: a row
+/// just whole is at 0, and one a row lower at 1.
+@Test func aRowsDepthIsMeasuredFromTheHighestItCouldBeWhole() throws {
+  let ys = [0.2935, 0.4335, 0.5736, 0.7136, 0.8536]
+  let labels = ys.flatMap { y in [label("+20", x: 0.1, y: y), label("+20", x: 0.2, y: y)] }
+  let grid = try #require(InventoryGrid.detect(labels, known: nil, strips: ys))
+  let pitch = grid.rowPitch
+  let header = grid.rows[0].y - 0.8 * pitch + 0.005
+  #expect(abs(grid.depth(ofRow: 0, header: header)) < 1e-6)
+  #expect(abs(grid.depth(ofRow: 1, header: header) - 1) < 1e-3)
+  #expect(grid.wholeRows(strips: ys, header: header, footer: 1).first == 0)
+  #expect(grid.wholeRows(strips: ys, header: header + 0.001, footer: 1).first == 1)
+  // As in the scan: a row 0.0168 below that, under a bar at 0.1697, is 0.12 of a row down.
+  #expect(abs(grid.depth(ofRow: 0, header: 0.1697) - 0.12) < 0.005)
+}
+
 @Test func aSweepMergeCountsCopiesAndReplacesALevelledRecord() throws {
   let kept = try piece(1, level: 20)
   let levelled = try piece(2, level: 16)

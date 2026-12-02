@@ -170,9 +170,20 @@ one about the same 1.15 s, since the count now waits for the card to hold still.
 told by its pixels, and locked tiles clicked to find the place after a scroll moved on at once.
 
 Left to do: the fixed 500 ms after a lock and the 0.35 s wait for a still card, both to be timed
-on a recording first; and measuring each scroll to a fraction of a row. A wheel line moves a
-little more than a tenth of a row, so the rows creep up until the top one slips under the bar,
-that screen shows four rows, and the next scroll goes one or two rows instead of three.
+on a recording first.
+
+Scrolls judged in whole rows went unevenly: a wheel line moves a little more than a tenth of a
+row, so the rows crept up until the top one slipped under the bar, that screen showed four rows,
+and the next scroll went one or two rows instead of three. Each screen now tells how far its
+first row sits below the top, so a scroll is measured to a fraction of a row and the next is
+aimed to bring the last two rows read just below it: five rows whole a screen, three new. One
+row left read was tried and left out: with a sixth of a row to spare, a turn a little long shows
+a row not read first, which can share a few pieces with the one read before it, and checking
+every tile after each scroll to rule that out costs what the fewer scrolls save. A turn that
+lands more than an eighth of a row off its aim, or where the last row read or one not read is
+expected first, is still checked on every tile. A measure unlike the one before may only
+shorten turns until a second agrees with it, since a turn too short only leaves more rows read
+on screen. Not yet timed in the game.
 
 ## Live checks so far
 
