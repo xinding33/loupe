@@ -145,6 +145,17 @@ private func label(_ text: String, x: Double, y: Double) -> GridLabel {
   for y in 0..<5 { ends[y] = 1 }
   for y in 95..<100 { ends[y] = 0.5 }
   #expect(InventoryGrid.strips(ends, top: 0.2, step: 0.01) == middles)
+  // The Strongbox's tiles each have a pale top edge a line or two tall, more of them than
+  // strips: they aren't strips, and don't pass the strips off as too tall. As recorded, at 1,664
+  // lines a window: strips 35 lines tall, the last row's cut to 21 by the fade under the grid.
+  var strongbox = Array(repeating: 0.0, count: 1_400)
+  for start in [64, 287, 511, 735, 959, 1_183] { strongbox[start] = 0.1 }
+  for start in [203, 427, 651, 875] { for y in start..<(start + 35) { strongbox[y] = 1 } }
+  for y in 1_099..<1_140 { strongbox[y] = 1 }
+  for y in 1_323..<1_344 { strongbox[y] = 0.9 }
+  let rows = InventoryGrid.strips(strongbox, top: 0.1, step: 1 / 1_664)
+  #expect(rows.count == 5)
+  #expect(abs(rows[0] - (0.1 + 220.5 / 1_664)) < 1e-9)
   // A screen where only one label was read still has every row, from a known lattice.
   let known = try #require(
     InventoryGrid.detect([
