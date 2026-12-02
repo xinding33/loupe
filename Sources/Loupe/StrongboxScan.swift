@@ -531,6 +531,9 @@ extension InventoryScanner {
 
   /// The offering is full: the walk ends before it scrolls or clicks again.
   var done: Bool { job == .strongbox && (strongbox.ticked ?? 0) >= Strongbox.capacity }
+  /// As measured on a 2560 by 1664 window: 9.74 lines a row in Inventory, 9.33 in the
+  /// Strongbox. A scroll is measured before the next is aimed by it.
+  var linesPerRowSeen: Double { job == .strongbox ? 9.33 : 9.74 }
 
   nonisolated static func verdict(
     for artifact: Artifact, pool: [Artifact], roles: [CharacterRole]

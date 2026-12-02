@@ -748,7 +748,10 @@ extension InventoryScanner: InventoryStitchGame {
     }
     let grid = GridReader.markVacant(found, in: image, strips: strips)
     let whole = grid.wholeRows(strips: strips, header: header, footer: footer)
-    log("screen: whole rows at " + whole.map { format(grid.rows[$0].y) }.joined(separator: " "))
+    let depth = whole.first.map { grid.depth(ofRow: $0, header: header) }
+    log(
+      "screen: whole rows at " + whole.map { format(grid.rows[$0].y) }.joined(separator: " ")
+        + (depth.map { String(format: ", depth %.2f", $0) } ?? ""))
     return InventoryStitch.Screen(
       rows: whole.map { row in
         grid.columns.indices.map { column in
@@ -760,7 +763,7 @@ extension InventoryScanner: InventoryStitchGame {
             vacant: (job == .inventory || strongbox.lockedPart || strongbox.inLocked)
               && grid.rows[row].vacant[column])
         }
-      })
+      }, depth: depth)
   }
 
   /// Clicks each tile, reading its card in the background while the next is clicked. A tile

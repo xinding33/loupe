@@ -194,6 +194,9 @@ public struct InventoryStitch: Sendable {
   /// The app wants nothing more, as a full Strongbox offering: the scan ends before it scrolls
   /// or clicks again.
   var done: Bool { get }
+  /// Lines a wheel turn takes to scroll a row, as seen in earlier scans, until a scroll is
+  /// measured.
+  var linesPerRowSeen: Double { get }
   /// Turns the wheel `lines` lines, positive as `CGEvent` counts up, and returns whether the
   /// grid moved.
   func scroll(_ lines: Int) async throws -> Bool
@@ -214,6 +217,7 @@ extension InventoryStitchGame {
   public var done: Bool { false }
 
   public var lastScrollRows: Double? { nil }
+  public var linesPerRowSeen: Double { InventoryStitch.guessedLinesPerRow }
 }
 
 extension InventoryStitch {
@@ -235,7 +239,14 @@ extension InventoryStitch {
   /// The rows the grid shows whole, top to bottom, each with a tile per column.
   public struct Screen: Equatable, Sendable {
     public var rows: [[Tile]]
-    public init(rows: [[Tile]]) { self.rows = rows }
+    /// How far the first row sits below the highest it could and still show whole, in rows:
+    /// 0 when it's just whole. Nil when not known; scrolls are then judged in whole rows.
+    public var depth: Double?
+
+    public init(rows: [[Tile]], depth: Double? = nil) {
+      self.rows = rows
+      self.depth = depth
+    }
   }
 
   /// Reads the list from the top, which it must start at, down to the first piece below
@@ -434,7 +445,11 @@ extension InventoryStitch {
   }
 
   /// Lines a wheel turn of these takes to scroll a row, until a scroll shows how many.
-  static let guessedLinesPerRow = 10.0
+  public static let guessedLinesPerRow = 10.0
+  /// How far below the highest whole place a scroll aims the first of the rows it leaves on
+  /// screen, in rows: room for a wheel line's worth of rounding, little enough that the screen
+  /// still shows as many rows whole as it can.
+  static let clearance = 0.15
 
   @MainActor private static func scan(
     _ game: some InventoryStitchGame, minimumLevel: Int, into result: inout InventoryStitch?
@@ -447,6 +462,7 @@ extension InventoryStitch {
       return
     }
     result = InventoryStitch(columns: width, minimumLevel: minimumLevel)
+    result!.linesPerRow = game.linesPerRowSeen
 
     // Which way is down, from the top: one way the list can't go, the other it can. Three
     // lines, so a still screen can't be mistaken for a move or the other way round.
@@ -535,17 +551,33 @@ extension InventoryStitch {
           && screen.rows[firstRow].filter({ !$0.vacant }).count < 2)
       ? firstRow + 1 : firstRow
     var linesPerRow = result!.linesPerRow
+    // Lines a row as last measured, and as last borne out by a measure like it, which turns
+    // are sized by.
+    var lastMeasure: Double?
+    var trusted: Double?
     var idle = 0
     while result!.ending == nil {
       if game.done {
         result!.finish(.boundary)
         return
       }
-      // Scroll so the screen's last rows come to the top, leaving rows already read on screen
-      // to find the place by; at least as far as the first row read.
-      let rows = max(1, screen.rows.count - 2, least)
+      // Scroll so the screen's last two rows read come to the top, to find the place by: just
+      // below it where the screen tells its depth, so the screen shows as many rows whole as
+      // it can, and by whole rows where it doesn't. Two rows, so a turn a row too long still
+      // leaves one read on screen; one row may share a few pieces with the next. A row at
+      // least: a turn of a line or two may move the list too little to tell, and a list that
+      // seems not to move is taken to have ended. And at least as far as the first row read.
+      var rows: Double
+      // Not before a resumed walk has found its place once: the screen it started from may not
+      // show the rows read whole to aim by.
+      if let depth = screen.depth, placedOnce {
+        rows = max(1, Double(result!.rows - 2) - clearance - (Double(top) - depth))
+      } else {
+        rows = Double(max(1, screen.rows.count - 2))
+      }
+      rows = max(rows, Double(least))
       least = 0
-      let lines = max(1, Int((Double(rows) * linesPerRow).rounded()))
+      let lines = max(1, Int((rows * linesPerRow).rounded()))
       // Only turns that moved the list count toward where it should be.
       var moved = try await game.scroll(down * lines)
       var turned = moved ? lines : 0
@@ -589,9 +621,24 @@ extension InventoryStitch {
           return
         }
         next = shown
-        let expected = top + Int((Double(turned) / linesPerRow).rounded())
+        var rowsMoved = Double(turned) / linesPerRow
+        // Whether the first row shows at another depth than the turn's lines should put it at:
+        // then the turn went other than measured, maybe a row or more, and where it went can't
+        // be told from the depth.
+        // A depth of a row or more is a first row left out, its strip not found.
+        var offAim = false
+        if let before = screen.depth, let after = shown.depth {
+          let landing = Double(top) - before + rowsMoved
+          let gap = landing.rounded(.up) - landing - after
+          offAim = abs(gap - gap.rounded()) > 0.12 || after >= 1
+          rowsMoved += after - before
+        }
+        let expected = top + Int(rowsMoved.rounded())
+        // Where the first row shown may be the last read, or one not read yet, a row read can
+        // pass for it only on every tile: rows read nearby may share a few pieces with it.
         placed = try await locate(
-          firstRow, near: expected, in: result!, game: game,
+          firstRow, near: expected, in: result!,
+          strictly: offAim || expected >= result!.rows - 1, game: game,
           highest: resumed ? result!.minimumLevel : nil)
         game.log(
           "first row shown is row \(placed.map(String.init) ?? "unknown"), expected \(expected)")
@@ -614,10 +661,34 @@ extension InventoryStitch {
         return
       }
       placedOnce = true
-      if placed > top, turned > 0 {
+      // How far the list moved, to a fraction of a row where both screens tell their depth.
+      var rowsMoved = Double(placed - top)
+      let depths = screen.depth.flatMap { before in next.depth.map { (before, $0) } }
+      if let (before, after) = depths { rowsMoved += before - after }
+      if tookBack { lastMeasure = nil }
+      // Not when it had to look a row at a time either side of where it landed: those turns
+      // went both ways.
+      if placed > top, turned > 0, rowsMoved > 0.5, shifted == 0 {
         // Within reason of the last measure: a scroll the game took late can't throw it off.
-        let measured = Double(turned) / Double(placed - top)
-        linesPerRow = min(2 * linesPerRow, max(0.5 * linesPerRow, measured))
+        let measure = Double(turned) / rowsMoved
+        let bounded = min(2 * linesPerRow, max(0.5 * linesPerRow, measure))
+        game.log(String(format: "moved %.2f rows, %.2f lines a row", rowsMoved, measure))
+        if depths != nil, !tookBack {
+          // Taken when like the measure trusted, or like the one before, as two alike in a row
+          // are a change in the wheel. Otherwise it may only shorten turns, which leave more
+          // rows read on screen: a scroll that met the list's end, or that the game took
+          // short, measures more lines a row than there are.
+          let like = { (other: Double?) in other.map { abs(measure / $0 - 1) < 0.1 } ?? false }
+          if like(lastMeasure) || like(trusted) {
+            trusted = measure
+            linesPerRow = measure
+          } else {
+            linesPerRow = min(trusted ?? linesPerRow, bounded)
+          }
+          lastMeasure = measure
+        } else {
+          linesPerRow = bounded
+        }
       }
       if tookBack {
         // The scroll went past every row read, so it moved more rows than those below `top`:
@@ -663,11 +734,12 @@ extension InventoryStitch {
   /// of those agrees, on three tiles or more, and none disagrees. A row further off, or one not
   /// read yet, would have to share three identical pieces in the same places to pass for it.
   /// Otherwise the whole row is read and checked against every row read.
+  /// `strictly` clicks every tile before settling it, for a row expected not to have been read.
   ///
   /// Tiles labelled above `highest` aren't clicked: in a walk resumed partway down the list, the
   /// tiles before where it started, which it didn't read and whose click could change them.
   @MainActor private static func locate(
-    _ row: [Tile], near expected: Int, in stitch: InventoryStitch,
+    _ row: [Tile], near expected: Int, in stitch: InventoryStitch, strictly: Bool = false,
     game: some InventoryStitchGame, highest: Int? = nil
   ) async throws -> Int? {
     let tiles = row.filter { !$0.vacant }
@@ -693,7 +765,7 @@ extension InventoryStitch {
       return count
     }
     var clicked = 0
-    while clicked < order.count {
+    while !strictly, clicked < order.count {
       let batch = Array(
         order[clicked..<(clicked + min(clicked == 0 ? 3 : 1, order.count - clicked))])
       let cards = try await game.look(batch.map { tiles[$0] })

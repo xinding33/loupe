@@ -184,13 +184,26 @@ public struct InventoryGrid: Equatable, Sendable {
   /// Only the first rows in a row: the scan takes rows as following on, so a row between two
   /// whole ones that isn't can't be left out.
   public func wholeRows(strips: [Double], header: Double, footer: Double) -> [Int] {
+    let highest = highestWhole(header: header)
     let whole = rows.indices.filter { index in
       let y = rows[index].y
-      return y - 0.8 * rowPitch >= header - 0.005 && y + 0.1 * rowPitch <= footer
+      return y >= highest && y + 0.1 * rowPitch <= footer
         && strips.contains { abs($0 - y) < 0.2 * rowPitch }
     }
     guard let first = whole.first else { return [] }
     return Array(whole.enumerated().prefix { $0.offset == $0.element - first }.map(\.element))
+  }
+
+  /// How far row `index` sits below the highest a row can and still show whole under `header`,
+  /// in rows: 0 when it's just whole there. Two screens' depths tell how far the list moved
+  /// between them, to a fraction of a row.
+  public func depth(ofRow index: Int, header: Double) -> Double {
+    (rows[index].y - highestWhole(header: header)) / rowPitch
+  }
+
+  /// The highest the middle of a row's labels can be with room for its tile under `header`.
+  private func highestWhole(header: Double) -> Double {
+    header - 0.005 + 0.8 * rowPitch
   }
 
   /// Values within `tolerance` of their neighbor, merged into their mean, in order.

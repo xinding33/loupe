@@ -47,6 +47,8 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
   var ghostRow = false
   /// Pieces whose tile is judged vacant the first time a screen shows it.
   var falseVacant: Set<Int> = []
+  /// How many screens misjudge them before they're judged right.
+  var falseVacantScreens = 1
   private(set) var ghostClicks = 0
   /// Pieces from this one on are past the part of the list wanted, as a Strongbox's locked ones.
   var boundary: Int?
@@ -57,10 +59,20 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
   private(set) var looks: [Int] = []
   /// Scales each scroll down, from 1 up, to vary how far the wheel goes.
   var jitter: ((Int) -> Double)?
+  /// Whether a screen tells how far its first row sits below the top, as the app's do.
+  var tellsDepth = true
+  /// Room above the first row at the top of the list, in rows, as under the game's bar.
+  var headroom = 0.0
+  /// A move shorter than this, in rows, isn't seen, as the app's picture difference misses it.
+  var unseenMove = 0.15
+  /// Each screen's first row and its depth, and the rows read when it was shown.
+  private(set) var shown: [(first: Int, depth: Double, rowsRead: Int)] = []
   private(set) var scrollsDown = 0
   /// Whether the app measures how far a scroll went, and how far the last one did.
   var measures = false
   private(set) var lastScrollRows: Double?
+  /// The lines of each scroll down, by its count from 1.
+  private(set) var turns: [Int: Int] = [:]
   private(set) var pauses = 0
   private(set) var reads: [Int] = []
   private(set) var lines: [String] = []
@@ -71,13 +83,20 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
   }
 
   var rowCount: Int { (pieces.count + Self.columns - 1) / Self.columns }
-  var bottom: Double { max(0, Double(rowCount) - Self.visible) }
+  var bottom: Double { max(0, Double(rowCount) - Self.visible + headroom) }
+  /// Where the highest row that shows whole can be, in rows from the top.
+  var limit: Double { position - headroom }
 
   func screen() async throws -> InventoryStitch.Screen? {
-    let first = Int(position.rounded(.up))
-    let rows = (first..<rowCount).filter { Double($0 + 1) <= position + Self.visible + 1e-9 }
+    let first = Int(limit.rounded(.up))
+    let rows = (first..<rowCount).filter { Double($0 + 1) <= limit + Self.visible + 1e-9 }
+    shown.append((first, Double(first) - limit, Set(reads).count / Self.columns))
     let misjudged = falseVacant
-    falseVacant.subtract(rows.flatMap { row in (0..<Self.columns).map { row * Self.columns + $0 } })
+    falseVacantScreens -= 1
+    if falseVacantScreens <= 0 {
+      falseVacant.subtract(
+        rows.flatMap { row in (0..<Self.columns).map { row * Self.columns + $0 } })
+    }
     var shown = rows.map { row in
       (0..<Self.columns).map { column in
         let index = row * Self.columns + column
@@ -94,7 +113,8 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
           InventoryStitch.Tile(point: CGPoint(x: Double(column), y: -1), vacant: column >= 5)
         })
     }
-    return InventoryStitch.Screen(rows: shown)
+    return InventoryStitch.Screen(
+      rows: shown, depth: tellsDepth && !rows.isEmpty ? Double(first) - limit : nil)
   }
 
   func read(_ tiles: [InventoryStitch.Tile]) async throws -> [InventoryStitch.Card] {
@@ -105,8 +125,7 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
       }
       // A click only lands on a tile on screen.
       let row = Int(tile.point.y)
-      precondition(
-        Double(row) >= position - 1e-9 && Double(row + 1) <= position + Self.visible + 1e-9)
+      precondition(Double(row) >= limit - 1e-9 && Double(row + 1) <= limit + Self.visible + 1e-9)
       let index = row * Self.columns + Int(tile.point.x)
       reads.append(index)
       if let boundary, index >= boundary { return .boundary }
@@ -132,6 +151,7 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
     var move = Double(abs(lines)) * rowsPerLine * (down ? 1 : -1)
     if down {
       scrollsDown += 1
+      turns[scrollsDown] = abs(lines)
       if stalls.contains(scrollsDown) { return false }
       if overshoots.contains(scrollsDown) { move *= 3 }
       if let jitter { move *= jitter(scrollsDown) }
@@ -141,7 +161,7 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
     // As on the game's pictures: a move of a row and a half measures clearly, three rows don't.
     lastScrollRows =
       measures ? (abs(position - before) <= 2.5 ? abs(position - before) : .infinity) : nil
-    return abs(position - before) > 1e-9
+    return abs(position - before) >= unseenMove
   }
 
   func pause(_ seconds: Double) async throws { pauses += 1 }
@@ -166,11 +186,163 @@ private func piece(_ index: Int, level: Int) throws -> Artifact {
     #expect(stitch.artifacts == Array(pieces.prefix(71)))
     #expect(stitch.coveredLevels == Set(1...20))
     // Each screen after the first looks at three tiles it read before to find its place; the
-    // first +0 is clicked but not kept.
+    // first +0 is clicked but not kept. A wheel well off the guess lands the first turns or
+    // two off their aim, until two measures agree, and those screens' first rows are looked
+    // at whole.
     let screens = game.lines.filter { $0.hasPrefix("first row shown") }.count
     #expect(game.reads.count - stitch.cards.count == 1)
-    #expect(game.looks.count == 3 * screens)
+    let whole = rowsPerLine == 0.098 ? 0 : 2
+    #expect(
+      game.looks.count <= 3 * screens + whole * (Game.columns - 3), "\(game.looks.count) \(screens)"
+    )
+    #expect(game.looks.count >= 3 * screens)
   }
+}
+
+/// Measured to a fraction of a row, each scroll after the first brings the last two rows read
+/// to just below the top, so every screen shows five rows whole and three of them new. Judged
+/// in whole rows, a wheel line a little more than a tenth of a row creeps the rows up until the
+/// top one slips under the bar, as in the game, and that screen brings two.
+@MainActor @Test func aimedScrollsLeaveTwoRowsReadJustBelowTheTop() async throws {
+  let pieces =
+    try (0..<400).map { try piece($0, level: 20) } + (400..<420).map { try piece($0, level: 0) }
+  var screens: [Bool: Int] = [:]
+  for tellsDepth in [true, false] {
+    let game = Game(pieces)
+    game.rowsPerLine = 0.1027
+    game.headroom = 0.12
+    game.tellsDepth = tellsDepth
+    let stitch = await scan(game)
+    #expect(stitch.artifacts == Array(pieces.prefix(400)))
+    screens[tellsDepth] = game.shown.count
+    guard tellsDepth else { continue }
+    // The first screen, looked at twice, then the first scroll's, sized by a guess; then each
+    // aimed one, but the last, which meets the list's end. Rounding to a whole line is half a
+    // line off at most.
+    let aimed = game.shown.dropFirst(3).dropLast()
+    #expect(aimed.count >= 12)
+    for screen in aimed {
+      #expect(screen.first == screen.rowsRead - 2, "\(game.shown)")
+      #expect(abs(screen.depth - aimedClearance) < 0.06, "\(game.shown)")
+    }
+    #expect(!game.lines.contains { $0.contains("unknown") })
+  }
+  #expect(screens[true]! < screens[false]!)
+}
+
+/// The clearance the scan aims for, as `InventoryStitch` sets it.
+private let aimedClearance = 0.15
+
+/// Four hundred +20 pieces, each odd row starting with the first three of the even row after
+/// it, then twenty +0.
+@MainActor private func piecesSharingWithTheRowBefore() throws -> [Artifact] {
+  var pieces = try (0..<400).map { try piece($0, level: 20) }
+  for row in stride(from: 1, to: 49, by: 2) {
+    for column in 0..<3 {
+      pieces[(row + 1) * Game.columns + column] = pieces[row * Game.columns + column]
+    }
+  }
+  return try pieces + (400..<420).map { try piece($0, level: 0) }
+}
+
+/// A first turn the game takes short measures more lines a row than there are. Taken at its
+/// word, the next turn would go too far, onto a row not read that shares pieces with the last
+/// read; it may only shorten turns until a second measure agrees.
+@MainActor @Test func aShortFirstTurnDoesntLengthenTheNext() async throws {
+  let pieces = try piecesSharingWithTheRowBefore()
+  for short in [0.6, 0.7, 0.8] {
+    let game = Game(pieces)
+    game.rowsPerLine = 0.1027
+    game.headroom = 0.12
+    // The first scroll down is the probe for which way is down.
+    game.jitter = { $0 == 2 ? short : 1 }
+    let stitch = await scan(game)
+    #expect(stitch.cards.count == 400)
+    #expect(stitch.artifacts == Array(pieces.prefix(400)))
+    // The next turn goes by the lines a row guessed, not more.
+    let next = try #require(game.turns[3])
+    #expect(next <= 33, "\(game.turns)")
+  }
+}
+
+/// A turn more than a row longer than measured leaves no row read on screen. The row shown
+/// first then shares three pieces with the last row read, so three clicks would take it for
+/// that row and skip a row. Landing off its aim, it's checked on every tile, found not read,
+/// and the turn taken back.
+@MainActor @Test func aRowSharingPiecesWithTheLastReadIsntTakenForIt() async throws {
+  let pieces = try piecesSharingWithTheRowBefore()
+  for long in 4..<8 {
+    let game = Game(pieces)
+    game.rowsPerLine = 0.1027
+    game.headroom = 0.12
+    // One turn of three rows goes 1.8 rows too far: the row shown first is two past the last
+    // read, at a depth a fifth of a row off the aim, so it's expected to be a row read.
+    game.jitter = { $0 == long ? 1.6 : 1 }
+    let stitch = await scan(game)
+    #expect(stitch.ending == .belowMinimum)
+    #expect(stitch.cards.count == 400)
+    #expect(stitch.artifacts == Array(pieces.prefix(400)))
+    #expect(game.lines.contains { $0.contains("unknown") })
+  }
+}
+
+/// A measure off from the one trusted, as a turn the game took short, doesn't size the next
+/// turn: that goes by the measure trusted, and lands where it was expected.
+@MainActor @Test func aMeasureUnlikeTheOneTrustedDoesntSizeTheNextTurn() async throws {
+  let pieces =
+    try (0..<400).map { try piece($0, level: 20) } + (400..<420).map { try piece($0, level: 0) }
+  let game = Game(pieces)
+  game.rowsPerLine = 0.1027
+  game.headroom = 0.12
+  game.jitter = { $0 == 5 ? 0.73 : 1 }
+  let stitch = await scan(game)
+  #expect(stitch.artifacts == Array(pieces.prefix(400)))
+  // Only the short turn lands short, and the last, which meets the list's end.
+  #expect(landedOff(game).count == 1, "\(game.lines)")
+}
+
+/// A wheel that turns far slower from some turn on, beyond what one measure may change, is
+/// taken at its new rate once two measures agree on it.
+@MainActor @Test func aLastingChangeInTheWheelIsTakenOnceBorneOut() async throws {
+  let pieces =
+    try (0..<400).map { try piece($0, level: 20) } + (400..<420).map { try piece($0, level: 0) }
+  let game = Game(pieces)
+  game.rowsPerLine = 0.1027
+  game.headroom = 0.12
+  game.jitter = { $0 >= 6 ? 0.4 : 1 }
+  let stitch = await scan(game)
+  #expect(stitch.artifacts == Array(pieces.prefix(400)))
+  #expect(landedOff(game).count <= 3, "\(game.lines)")
+  // The sixth turn measures the new rate and the seventh bears it out; only the eighth goes
+  // by it, more than twice as many lines.
+  let lines = (2...10).map { game.turns[$0] ?? 0 }
+  #expect(lines.prefix(6).allSatisfy { $0 < 40 }, "\(lines)")
+  #expect(lines[6] > 60, "\(lines)")
+}
+
+/// Placements, but the last, that weren't where they were expected.
+@MainActor private func landedOff(_ game: Game) -> [String] {
+  game.lines.filter { $0.hasPrefix("first row shown") }.dropLast().filter { line in
+    let numbers = line.split(whereSeparator: { !$0.isNumber })
+    return numbers.count != 2 || numbers[0] != numbers[1]
+  }
+}
+
+/// A list that looks like it ends under the first rows read is borne out by a turn the app can
+/// see move, a row at least: a turn of a line moves the list too little to tell, and would end
+/// the scan there as if the list had.
+@MainActor @Test func aTurnThatBearsOutTheEndMovesTheListVisibly() async throws {
+  let pieces =
+    try (0..<100).map { try piece($0, level: 20) } + (100..<120).map { try piece($0, level: 0) }
+  let game = Game(pieces)
+  game.headroom = 0.12
+  // The first screen's last three rows look short, so its third looks like the list's last.
+  // The scan looks at the first screen twice.
+  game.falseVacant = Set((2..<5).flatMap { row in (5..<8).map { row * Game.columns + $0 } })
+  game.falseVacantScreens = 2
+  let stitch = await scan(game)
+  #expect(stitch.ending == .belowMinimum)
+  #expect(stitch.artifacts == Array(pieces.prefix(100)))
 }
 
 @MainActor @Test func aBoundaryEndsTheScanAndFindingThePlaceOnlyLooks() async throws {
@@ -525,14 +697,16 @@ private func strongboxList(
 @MainActor @Test func aSeekPassesTheLevelledPiecesByTheirLabelsToTheNextPlusZero() async throws {
   // The locked pieces start at every column, and on rows from the top of a screen to its bottom;
   // the seek's scrolls go as far as they should, twice or three times as far; and the walk's
-  // first scroll after it twice as far. Some lists have a single row of locked +0 pieces.
+  // first scroll after it half as far, or up to 2.6 times as far. Some lists have a single row of
+  // locked +0 pieces.
   // Where every levelled piece is +4, labels alone can't tell one row from another: the app's
   // measure of the scroll catches one that jumps a single row of locked +0 pieces.
   var cases: [(levelled: Int, lockedZero: Int, seek: Double, resume: Double, allFour: Bool)] = []
   for levelled in 147...171 {
     for (lockedZero, seek, resume, allFour) in [
       (30, 1.0, 1.0, false), (30, 3.0, 1.0, false), (8, 2.0, 1.0, false), (30, 1.0, 2.0, false),
-      (30, 1.0, 0.5, false), (8, 2.0, 1.0, true), (8, 3.0, 1.0, true),
+      (30, 1.0, 0.5, false), (8, 2.0, 1.0, true), (8, 3.0, 1.0, true), (30, 1.0, 1.6, false),
+      (30, 1.0, 2.6, false),
     ] {
       cases.append((levelled, lockedZero, seek, resume, allFour))
     }
