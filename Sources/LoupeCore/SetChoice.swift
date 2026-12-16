@@ -39,7 +39,7 @@ public enum TwoPieceBonus: String, CaseIterable, Sendable {
         "Gladiator's Finale", "Shimenawa's Reminiscence", "Vermillion Hereafter",
         "Echoes of an Offering", "Nighttime Whispers in the Echoing Woods",
         "Fragment of Harmonic Whimsy", "Unfinished Reverie", "A Day Carved From Rising Winds",
-        "Disenchantment in Deep Shadow", "Heart of the Furnace", "Scarlet Proof",
+        "Disenchantment in Deep Shadow", "Heart of the Furnace", "Scarlet Proof", "Epochal Advent",
       ]
     case .em:
       [
@@ -48,7 +48,10 @@ public enum TwoPieceBonus: String, CaseIterable, Sendable {
       ]
     case .hp: ["Tenacity of the Millelith", "Vourukasha's Glow"]
     case .def: ["Husk of Opulent Dreams"]
-    case .er: ["Emblem of Severed Fate", "Silken Moon's Serenade", "Celestial Gift"]
+    case .er:
+      [
+        "Emblem of Severed Fate", "Silken Moon's Serenade", "Celestial Gift", "Empyrean Sojourn",
+      ]
     case .physical: ["Pale Flame", "Bloodstained Chivalry"]
     case .pyro: ["Crimson Witch of Flames"]
     case .hydro: ["Heart of Depth", "Nymph's Dream"]

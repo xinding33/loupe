@@ -316,8 +316,12 @@ The core does not capture screens or depend on the UI. OCR waits for two consist
 - [Apple Vision text recognition](https://developer.apple.com/documentation/vision/recognizing-text-in-images): on-device OCR.
 - [Apple fullscreen auxiliary windows](https://developer.apple.com/documentation/appkit/nswindow/collectionbehavior-swift.struct/fullscreenauxiliary): fullscreen overlay window behavior.
 
+## AI disclosure
+
+Loupe's implementation, tests, and documentation were developed with AI assistance.
+
 ## License
 
-Copyright 2026 Xin Ding. Licensed under the [Apache License, Version 2.0](LICENSE). Loupe was developed with AI assistance.
+Copyright 2026 Xin Ding. Licensed under the [Apache License, Version 2.0](LICENSE).
 
 Genshin Impact is a trademark of HoYoverse. Game data such as stat values and drop odds comes from community research, credited above.

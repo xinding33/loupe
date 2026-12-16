@@ -42,6 +42,7 @@ public struct ArtifactDomain: Sendable, Identifiable, Equatable {
     ArtifactDomain(
       "Thorny Crown of the Mountain Wind", "Celestial Gift", "Disenchantment in Deep Shadow"),
     ArtifactDomain("Inverted Glacier", "Heart of the Furnace", "Scarlet Proof"),
+    ArtifactDomain("Shadow-Tarnished Scars", "Epochal Advent", "Empyrean Sojourn"),
   ]
 
   /// Five-star sets no domain drops. They come from bosses and the Artifact Strongbox.
