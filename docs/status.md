@@ -49,8 +49,8 @@ behavior on the real game, or performance.
 - Saved inventory with collection, upgrade linking, GOOD and backup import,
   undo, and coverage by slot and main stat.
 - Character assessment for every playable character through 12 shared
-  [archetypes](archetypes.md), dataset `archetypes-2026-11-28.2` (2026-11-28),
-  plus the 15 reviewed roles of `reviewed-2026-11-28.1`, which keep their
+  [archetypes](archetypes.md), dataset `archetypes-2026-12-16.1` (7.3's
+  Anastasya, Danica and sets added to the 2026-11-28 check), plus the 15 reviewed roles of `reviewed-2026-11-28.1`, which keep their
   advice; the 2026-10-26 versions add four-star alternative sets, and the
   2026-11-28 dataset re-checks every character against KQM and Prydwen and
   gives each character its own builds, with 2pc + 2pc set options. The same

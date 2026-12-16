@@ -9,7 +9,8 @@ private let knownSets: Set<String> = [
   "Aubade of Morningstar and Moon", "Berserker", "Blizzard Strayer", "Bloodstained Chivalry",
   "Brave Heart", "Celestial Gift", "Crimson Witch of Flames", "Deepwood Memories",
   "Defender's Will", "Desert Pavilion Chronicle", "Disenchantment in Deep Shadow",
-  "Echoes of an Offering", "Emblem of Severed Fate", "Finale of the Deep Galleries",
+  "Echoes of an Offering", "Emblem of Severed Fate", "Empyrean Sojourn", "Epochal Advent",
+  "Finale of the Deep Galleries",
   "Flower of Paradise Lost", "Fragment of Harmonic Whimsy", "Gambler", "Gilded Dreams",
   "Gladiator's Finale", "Golden Troupe", "Heart of Depth", "Heart of the Furnace",
   "Husk of Opulent Dreams", "Instructor", "Lavawalker", "Long Night's Oath", "Lucky Dog",
@@ -216,6 +217,23 @@ private func roles(_ id: String) -> [CharacterRole] {
   #expect(roles("valeriy").map(\.archetype) == [.atkSupport])
   #expect(roles("traveler-cryo").map(\.archetype) == [.atkCrit])
   #expect(roles("traveler-cryo").first?.mains[.goblet] == [.atkPercent])
+}
+
+@Test func version73CharactersAndSetsAreAssigned() throws {
+  // Stellar damage ignores DMG Bonus, so both carry ATK% goblets.
+  #expect(roles("anastasya").map(\.archetype) == [.atkEMCrit])
+  #expect(roles("anastasya").first?.mains[.sands] == [.atkPercent])
+  #expect(roles("anastasya").first?.mains[.goblet] == [.atkPercent])
+  #expect(roles("anastasya").first?.sets.first?.name == "Epochal Advent")
+  let danica = Dictionary(uniqueKeysWithValues: roles("danica").map { ($0.roleName, $0) })
+  #expect(danica["Support"]?.archetype == .atkSupport)
+  #expect(danica["Main DPS"]?.archetype == .atkEMCrit)
+  #expect(danica["Main DPS"]?.mains[.goblet] == [.atkPercent])
+  #expect(OwnedCharacter.defaultRole(for: "danica")?.roleName == "Support")
+  #expect(ArtifactDomain.dropping("Epochal Advent")?.name == "Shadow-Tarnished Scars")
+  #expect(ArtifactDomain.dropping("Empyrean Sojourn")?.name == "Shadow-Tarnished Scars")
+  #expect(TwoPieceBonus.atk.sets.contains("Epochal Advent"))
+  #expect(TwoPieceBonus.er.sets.contains("Empyrean Sojourn"))
 }
 
 @Test func monaIsABurstSupportAndKleeNoLongerScoresEM() throws {

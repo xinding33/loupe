@@ -1,7 +1,8 @@
 # Character archetypes
 
 Date: 2026-10-25, four-star sets added 2026-10-26, builds re-checked against KQM and Prydwen
-2026-11-28. Dataset `archetypes-2026-11-28.2`, game version 7.2.
+2026-11-28; Anastasya, Danica and the 7.3 sets added 2026-12-16. Dataset
+`archetypes-2026-12-16.1`, game version 7.3.
 
 Loupe grades a piece by how rare it is among new drops of its slot and main stat, under a
 character's scored stats. That answer is the same for every character with the same scored stats,
@@ -52,8 +53,9 @@ Choices worth knowing:
 - **Lunar reactions** (Nod-Krai) scale on EM and can crit, with a smaller bonus from the enabler's
   ATK or DEF. Flins and Ineffa are ATK reaction damage, Nefer is EM crit damage, and Zibai and
   Linnea are DEF crit damage.
-- **Stellar reactions** (Snezhnaya) carriers Vesna, Odette and Sandrone use ATK% goblets, per the
-  guides below. Wriothesley and Cyno now play Stellar-Conduct builds with ATK% or EM goblets, and
+- **Stellar reactions** (Snezhnaya) carriers Vesna, Odette, Sandrone, Anastasya and a DPS Danica
+  use ATK% goblets, per the guides below: Stellar damage scales on ATK and EM and can crit, but
+  ignores DMG Bonus. Wriothesley and Cyno now play Stellar-Conduct builds with ATK% or EM goblets, and
   Yae Miko has one beside her Aggravate build.
 - **A build's own main stats.** Where a guide gives a build other mains than its archetype's, the
   build lists the whole slot: ATK% and the element for Klee, Xiao and Durin, DEF% and Geo for
@@ -64,8 +66,8 @@ Choices worth knowing:
   main stat is that stat has nothing left to grade, and Loupe keeps such pieces while fewer than
   three are saved: on an empty inventory every sands would be leveled. HP and EM supports keep one
   scored stat because the reviewed Kokomi, Bennett, Kuki, Kazuha and Sucrose roles define them.
-- **Several builds for one character** when guides give each its own stats; see below. 13
-  characters have two: Bennett, Freminet, Ganyu, Ifa, Keqing, Lan Yan, Lisa, Mitya, Raiden, Razor,
+- **Several builds for one character** when guides give each its own stats; see below. 14
+  characters have two: Bennett, Danica, Freminet, Ganyu, Ifa, Keqing, Lan Yan, Lisa, Mitya, Raiden, Razor,
   Thoma, Venti and Yae Miko. Each build of such a character is named, and the app shows the name
   wherever it shows that character's grade or verdict. The table lists a character's builds in
   the roster's order, and Farming plans the first until another is picked.
@@ -89,6 +91,7 @@ the build's goblets where it takes its own DMG Bonus or lists its own; "—" mea
 | Aloy | — | ATK crit | Cryo DMG | — | Noblesse Oblige; Blizzard Strayer |
 | Alyosha | — | ATK support; heals | — | — | Noblesse Oblige; Heart of the Furnace |
 | Amber | — | ATK reaction | Pyro DMG | — | Wanderer's Troupe; Shimenawa's Reminiscence; Crimson Witch of Flames |
+| Anastasya | — | ATK reaction | ATK% | Sands ATK% | Epochal Advent; Disenchantment in Deep Shadow; Heart of the Furnace; Tenacity of the Millelith |
 | Arataki Itto | — | DEF crit; reviewed role | Geo DMG | — | Husk of Opulent Dreams |
 | Arlecchino | — | ATK reaction | Pyro DMG | — | Fragment of Harmonic Whimsy; Gladiator's Finale; Night of the Sky's Unveiling |
 | Baizhu | — | HP support; heals | — | — | Deepwood Memories; Scroll of the Hero of Cinder City; Noblesse Oblige; Ocean-Hued Clam |
@@ -107,6 +110,8 @@ the build's goblets where it takes its own DMG Bonus or lists its own; "—" mea
 | Collei | — | ATK reaction | Dendro DMG | — | Deepwood Memories; Scroll of the Hero of Cinder City; Noblesse Oblige |
 | Columbina | — | HP crit | HP%, Hydro DMG | — | Silken Moon's Serenade; Aubade of Morningstar and Moon; Night of the Sky's Unveiling |
 | Cyno | — | ATK reaction | ATK%, EM | — | Disenchantment in Deep Shadow |
+| Danica | Support | ATK support | — | — | Tenacity of the Millelith; Heart of the Furnace |
+| Danica | Main DPS | ATK reaction | ATK% | Sands ATK% | Disenchantment in Deep Shadow |
 | Dahlia | — | HP support | — | — | Noblesse Oblige; Scroll of the Hero of Cinder City |
 | Dehya | — | HP support | — | — | Tenacity of the Millelith; Scroll of the Hero of Cinder City; Silken Moon's Serenade |
 | Diluc | — | ATK reaction | Pyro DMG | — | Crimson Witch of Flames; Gilded Dreams |
@@ -241,8 +246,7 @@ A reviewed role keeps its own reviewed main stats and sets; the row shows the bu
   its number where it gives one, by its wording otherwise), plus team-buff sets a guide recommends
   for supports. Placeholders, budget sets and sets 10% or more behind are left out. At most four.
 
-Not assigned: "Somnia", which Genshin Optimizer lists but neither KQM nor Prydwen has, and
-Anastasya (Cryo) and Danica (Electro), which Prydwen teases but which are unreleased. The Cryo
+Not assigned: "Somnia", which Genshin Optimizer lists but neither KQM nor Prydwen has. The Cryo
 Traveler is assigned as of 2026-11-28. Four-star sets are listed only where a guide gives one to a
 support (see Sources). A four-star piece counts toward a four-piece set a build names, never
 toward a 2pc + 2pc mix, and is judged without a grade.
@@ -276,7 +280,18 @@ and Cryo Travelers, Mitya or Valeriy, so Mitya, Valeriy, Vesna and the Cryo Trav
 Prydwen alone. Many KQM guides are old (17 were written for 4.x or earlier), so where the two
 disagreed the newer guide and the usage data decided.
 
-Character names, elements and set names come from Genshin Optimizer (MIT) at commit `7d1fcb7`.
+Anastasya and Danica (7.3) rest on Prydwen alone, from its written guides updated 2026-12-16; KQM
+had no 7.3 guide yet. Anastasya's main DPS and sub-DPS sets share one build, since Prydwen gives
+both the same main stats: Epochal Advent and Disenchantment in Deep Shadow as a DPS, Heart of the
+Furnace, Epochal Advent and Tenacity of the Millelith as a sub-DPS. Noblesse Oblige, its fourth
+sub-DPS set, is left out at four sets. Danica's main DPS build is provisional: Prydwen gives it its
+own sets and circlet but calls the role much weaker, and there is no usage data yet. Re-check
+both against KQM and Prydwen's usage statistics when they cover 7.3. Neither guide uses
+Empyrean Sojourn.
+
+Character names, elements and set names come from Genshin Optimizer (MIT) at commit `7d1fcb7`,
+except the 7.3 characters, the Epochal Advent and Empyrean Sojourn sets and their domain,
+Shadow-Tarnished Scars, which come from HoYoverse's 7.3 announcements.
 No data from unlicensed community drafts is used; one was compared locally only to flag
 disagreements.
 

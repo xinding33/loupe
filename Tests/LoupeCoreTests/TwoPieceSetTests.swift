@@ -33,7 +33,7 @@ private func match(_ artifact: Artifact, _ character: String) -> CharacterMatch?
   #expect(
     SetChoice.two(.hp, .hp).requirement == "Needs two pieces each of two different HP% sets.")
   #expect(TwoPieceBonus.hp.setKeys == ["tenacityofthemillelith", "vourukashasglow"])
-  #expect(TwoPieceBonus.atk.sets.count == 11)
+  #expect(TwoPieceBonus.atk.sets.count == 12)
   #expect(ComparisonPool.twoPiece(.atk, .er).label == "ATK% or ER sets")
   #expect(ComparisonPool.twoPiece(.hp, .hp).label == "HP% sets")
 }

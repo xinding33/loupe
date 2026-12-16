@@ -2,7 +2,7 @@
 /// main stats where they differ from the archetype's, and sets. Reviewed characters keep their
 /// reviewed role for the build whose archetype it matches.
 public enum Roster {
-  public static let version = "archetypes-2026-11-28.2"
+  public static let version = "archetypes-2026-12-16.1"
   static let assignedOn = "2026-11-28"
 
   public static let characters: [RosterCharacter] = [
@@ -225,6 +225,16 @@ public enum Roster {
       ]),
     RosterCharacter(
       "aloy", "Aloy", .cryoDamage, [Build(.atkCrit, sets: ["Noblesse Oblige", "Blizzard Strayer"])]),
+    RosterCharacter(
+      "anastasya", "Anastasya", .atkPercent,
+      [
+        Build(
+          .atkEMCrit, sands: [.atkPercent], goblets: [.atkPercent],
+          sets: [
+            "Epochal Advent", "Disenchantment in Deep Shadow", "Heart of the Furnace",
+            "Tenacity of the Millelith",
+          ])
+      ]),
     RosterCharacter(
       "charlotte", "Charlotte", .cryoDamage,
       [
@@ -456,6 +466,15 @@ public enum Roster {
         Build(
           .atkEMCrit, goblets: [.atkPercent, .elementalMastery],
           sets: ["Disenchantment in Deep Shadow"])
+      ]),
+    RosterCharacter(
+      "danica", "Danica", .atkPercent,
+      [
+        Build(
+          .atkSupport, nil, "Support", sets: ["Tenacity of the Millelith", "Heart of the Furnace"]),
+        Build(
+          .atkEMCrit, nil, "Main DPS", sands: [.atkPercent], goblets: [.atkPercent],
+          sets: ["Disenchantment in Deep Shadow"]),
       ]),
     RosterCharacter(
       "dori", "Dori", .electroDamage,
